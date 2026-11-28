@@ -495,3 +495,406 @@ theorem lattice_construction_planar (d R : ℕ) (r ℓ : ℝ) (hr : 0 < r) (hℓ
     (sphereLattice_closed d R r ℓ hR)
 
 end OMA.Erdos101Spheres
+
+/- ### (e1) Counting by pigeonhole on an integer box -/
+
+namespace OMA.Erdos101Spheres
+
+open EuclideanGeometry
+
+/-- Integer vectors embedded in `ℝ^d`. -/
+noncomputable def emb {d : ℕ} (z : Fin d → ℤ) : EuclideanSpace ℝ (Fin d) :=
+  WithLp.toLp 2 (fun i => (z i : ℝ))
+
+/-- Squared Euclidean norm of an integer vector, as a natural number. -/
+def sqN {d : ℕ} (z : Fin d → ℤ) : ℕ := ∑ i, (z i).natAbs ^ 2
+
+theorem emb_injective {d : ℕ} : Function.Injective (@emb d) := by
+  intro a b h
+  funext i
+  have := congrArg (fun x : EuclideanSpace ℝ (Fin d) => x i) h
+  simp only [emb, PiLp.toLp_apply] at this
+  exact_mod_cast this
+
+theorem norm_emb {d : ℕ} (z : Fin d → ℤ) : ‖emb z‖ = √(sqN z : ℝ) := by
+  rw [EuclideanSpace.norm_eq]
+  congr 1
+  simp only [emb, PiLp.toLp_apply, Real.norm_eq_abs, sqN, Nat.cast_sum, Nat.cast_pow]
+  apply Finset.sum_congr rfl
+  intro i _
+  rw [sq_abs, Nat.cast_natAbs, Int.cast_abs, sq_abs]
+
+theorem emb_sub {d : ℕ} (p q : Fin d → ℤ) : emb q - emb p = emb (q - p) := by
+  ext i; simp [emb]
+
+theorem emb_outer {d : ℕ} (p q : Fin d → ℤ) : (2 : ℝ) • emb p - emb q = emb (2 • p - q) := by
+  ext i; simp [emb]
+
+theorem sqN_eq_zero {d : ℕ} {z : Fin d → ℤ} (h : sqN z = 0) : z = 0 := by
+  funext i
+  have := (Finset.sum_eq_zero_iff.mp h) i (Finset.mem_univ i)
+  simpa using this
+
+theorem sqN_le {d m : ℕ} {z : Fin d → ℤ} (h : ∀ i, (z i).natAbs ≤ m) : sqN z ≤ d * m ^ 2 := by
+  unfold sqN
+  calc ∑ i, (z i).natAbs ^ 2 ≤ ∑ _i : Fin d, m ^ 2 :=
+        Finset.sum_le_sum (fun i _ => Nat.pow_le_pow_left (h i) 2)
+    _ = d * m ^ 2 := by simp
+
+open scoped Classical in
+/-- **(e1)** For a box of side `m` in dimension `d`, a planar set with no five collinear points,
+at most `m^d + (3m+1)^d` points, at least `m^d/(dm²+1)` of them on the chosen sphere, and at least
+`a(a-1)/(dm²)/2` four-point lines. -/
+theorem count_construction (d m : ℕ) (hm : 1 ≤ m) (h2 : 2 * (d * m ^ 2 + 1) ≤ m ^ d) :
+    ∃ S₂ : Finset ℝ², ∃ a P : ℕ, NonCollinearFor 5 (S₂ : Set ℝ²) ∧
+      S₂.card ≤ m ^ d + (3 * m + 1) ^ d ∧ a ≤ S₂.card ∧ m ^ d / (d * m ^ 2 + 1) ≤ a ∧
+      a * (a - 1) / (d * m ^ 2) ≤ P ∧ P ≤ 2 * (linesWithPointsFor 4 (S₂ : Set ℝ²)).ncard := by
+  set B : Finset (Fin d → ℤ) := Fintype.piFinset (fun _ => Finset.Ico (0 : ℤ) m) with hB
+  have hBcard : B.card = m ^ d := by
+    rw [hB, Fintype.card_piFinset]; simp
+  have hBmem : ∀ z ∈ B, ∀ i, 0 ≤ z i ∧ z i < m := by
+    intro z hz i
+    have := Fintype.mem_piFinset.mp hz i
+    simpa using this
+  -- first pigeonhole: a sphere slice
+  have hmaps : ∀ z ∈ B, sqN z ∈ Finset.range (d * m ^ 2 + 1) := by
+    intro z hz
+    apply Finset.mem_range.mpr
+    have := sqN_le (d := d) (m := m) (z := z) (fun i => by
+      have := hBmem z hz i; omega)
+    omega
+  obtain ⟨s, -, hs⟩ := Finset.exists_le_card_fiber_of_mul_le_card_of_maps_to hmaps
+    Finset.nonempty_range_add_one (by
+      rw [Finset.card_range, hBcard]; exact Nat.mul_div_le _ _)
+  set A := B.filter (fun z => sqN z = s) with hA
+  set a := A.card with ha
+  have ha2 : 2 ≤ a := by
+    have : 2 ≤ m ^ d / (d * m ^ 2 + 1) := (Nat.le_div_iff_mul_le (by positivity)).mpr (by linarith)
+    omega
+  have hs1 : 1 ≤ s := by
+    by_contra h0
+    have hsub : A ⊆ {0} := by
+      intro z hz
+      obtain ⟨-, hz0⟩ := Finset.mem_filter.mp hz
+      rw [Finset.mem_singleton]; exact sqN_eq_zero (by omega)
+    have := Finset.card_le_card hsub
+    simp at this; omega
+  -- second pigeonhole: a distance
+  have hmaps2 : ∀ pq ∈ A.offDiag, sqN (pq.2 - pq.1) ∈ Finset.Icc 1 (d * m ^ 2) := by
+    intro pq hpq
+    obtain ⟨hp, hq, hne⟩ := Finset.mem_offDiag.mp hpq
+    have hpB := (Finset.mem_filter.mp hp).1
+    have hqB := (Finset.mem_filter.mp hq).1
+    apply Finset.mem_Icc.mpr
+    constructor
+    · by_contra h0
+      apply hne
+      have := sqN_eq_zero (d := d) (z := pq.2 - pq.1) (by omega)
+      exact (sub_eq_zero.mp this).symm
+    · exact sqN_le (fun i => by
+        have h1 := hBmem _ hpB i; have h2 := hBmem _ hqB i
+        simp only [Pi.sub_apply]; omega)
+  have hdm : 0 < d * m ^ 2 := by
+    rcases Nat.eq_zero_or_pos d with hd0 | hd0
+    · subst hd0; simp at h2
+    · positivity
+  obtain ⟨t0, ht0, hP⟩ := Finset.exists_le_card_fiber_of_mul_le_card_of_maps_to hmaps2
+    ⟨1, Finset.mem_Icc.mpr ⟨le_refl _, hdm⟩⟩ (by
+      rw [Nat.card_Icc, Finset.offDiag_card, Nat.add_sub_cancel]
+      rw [← ha, show a * a - a = a * (a - 1) by rw [Nat.mul_sub_one]]
+      exact Nat.mul_div_le _ _)
+  have ht1 : 1 ≤ t0 := (Finset.mem_Icc.mp ht0).1
+  set Pairs := A.offDiag.filter (fun pq => sqN (pq.2 - pq.1) = t0) with hPairs
+  set Sint := A ∪ Pairs.image (fun pq => 2 • pq.1 - pq.2) with hSint
+  set SE := Sint.image emb with hSE
+  -- norms
+  have hnormA : ∀ z ∈ A, ‖emb z‖ = √(s : ℝ) := by
+    intro z hz; rw [norm_emb, (Finset.mem_filter.mp hz).2]
+  have hdist : ∀ pq ∈ Pairs, ‖emb pq.2 - emb pq.1‖ = √(t0 : ℝ) := by
+    intro pq hpq; rw [emb_sub, norm_emb, (Finset.mem_filter.mp hpq).2]
+  have hrs : (√(s : ℝ)) ^ 2 = s := Real.sq_sqrt (by positivity)
+  have hrt : (√(t0 : ℝ)) ^ 2 = t0 := Real.sq_sqrt (by positivity)
+  have hnormO : ∀ pq ∈ Pairs, ‖emb (2 • pq.1 - pq.2)‖ =
+      √((√(s : ℝ)) ^ 2 + 2 * (√(t0 : ℝ)) ^ 2) := by
+    intro pq hpq
+    obtain ⟨hp, hq, -⟩ := Finset.mem_offDiag.mp (Finset.mem_filter.mp hpq).1
+    have := outer_norm_sq (emb pq.1) (emb pq.2) (√(s : ℝ)) (√(t0 : ℝ))
+      (hnormA _ hp) (hnormA _ hq) (hdist pq hpq)
+    rw [emb_outer] at this
+    rw [← this, Real.sqrt_sq (norm_nonneg _)]
+  have hne_r : √(s : ℝ) ≠ √((√(s : ℝ)) ^ 2 + 2 * (√(t0 : ℝ)) ^ 2) := by
+    rw [hrs, hrt]
+    intro h
+    have h' := congrArg (· ^ 2) h
+    rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)] at h'
+    have : (1 : ℝ) ≤ t0 := by exact_mod_cast ht1
+    linarith
+  have hSEnorm : ∀ x ∈ SE, ‖x‖ = √(s : ℝ) ∨ ‖x‖ = √((√(s : ℝ)) ^ 2 + 2 * (√(t0 : ℝ)) ^ 2) := by
+    intro x hx
+    obtain ⟨z, hz, rfl⟩ := Finset.mem_image.mp hx
+    rcases Finset.mem_union.mp hz with hz | hz
+    · exact Or.inl (hnormA z hz)
+    · obtain ⟨pq, hpq, rfl⟩ := Finset.mem_image.mp hz
+      exact Or.inr (hnormO pq hpq)
+  have hinner : ∀ z ∈ Sint, ‖emb z‖ = √(s : ℝ) → z ∈ A := by
+    intro z hz hn
+    rcases Finset.mem_union.mp hz with hz | hz
+    · exact hz
+    · obtain ⟨pq, hpq, rfl⟩ := Finset.mem_image.mp hz
+      exact absurd (hn.symm.trans (hnormO pq hpq)) hne_r
+  have hclosed : ∀ p ∈ SE, ∀ q ∈ SE, ‖p‖ = √(s : ℝ) → ‖q‖ = √(s : ℝ) →
+      ‖q - p‖ = √(t0 : ℝ) → (2 : ℝ) • p - q ∈ SE := by
+    intro p hp q hq hpn hqn hpq
+    obtain ⟨zp, hzp, rfl⟩ := Finset.mem_image.mp hp
+    obtain ⟨zq, hzq, rfl⟩ := Finset.mem_image.mp hq
+    have hpA := hinner zp hzp hpn
+    have hqA := hinner zq hzq hqn
+    have hsq : sqN (zq - zp) = t0 := by
+      rw [emb_sub, norm_emb] at hpq
+      have h' := congrArg (· ^ 2) hpq
+      rw [Real.sq_sqrt (by positivity), Real.sq_sqrt (by positivity)] at h'
+      exact_mod_cast h'
+    have hne : zp ≠ zq := by
+      intro h; rw [h, sub_self] at hsq; simp [sqN] at hsq; omega
+    have hmem : (zp, zq) ∈ Pairs :=
+      Finset.mem_filter.mpr ⟨Finset.mem_offDiag.mpr ⟨hpA, hqA, hne⟩, hsq⟩
+    rw [emb_outer]
+    exact Finset.mem_image_of_mem _ (Finset.mem_union_right _ (Finset.mem_image_of_mem _ hmem))
+  have hspos : 0 < √(s : ℝ) := Real.sqrt_pos.mpr (by exact_mod_cast hs1)
+  have htpos : 0 < √(t0 : ℝ) := Real.sqrt_pos.mpr (by exact_mod_cast ht1)
+  obtain ⟨S₂, hcard, h5, hlines⟩ :=
+    sphere_construction_planar SE (√(s : ℝ)) (√(t0 : ℝ)) hspos htpos hSEnorm hclosed
+  have hSEcard : SE.card = Sint.card := Finset.card_image_of_injective _ emb_injective
+  refine ⟨S₂, a, Pairs.card, h5, ?_, ?_, hs, hP, ?_⟩
+  · rw [hcard, hSEcard]
+    refine (Finset.card_union_le _ _).trans (Nat.add_le_add ?_ ?_)
+    · rw [← hBcard]; exact Finset.card_le_card (Finset.filter_subset _ _)
+    · have hsub : Pairs.image (fun pq => 2 • pq.1 - pq.2) ⊆
+          Fintype.piFinset (fun _ : Fin d => Finset.Icc (-(m : ℤ)) (2 * m)) := by
+        intro z hz
+        obtain ⟨pq, hpq, rfl⟩ := Finset.mem_image.mp hz
+        obtain ⟨hp, hq, -⟩ := Finset.mem_offDiag.mp (Finset.mem_filter.mp hpq).1
+        apply Fintype.mem_piFinset.mpr
+        intro i
+        have h1 := hBmem _ (Finset.mem_filter.mp hp).1 i
+        have h2 := hBmem _ (Finset.mem_filter.mp hq).1 i
+        simp only [Pi.sub_apply, nsmul_eq_mul, Nat.cast_ofNat, Pi.mul_apply, Pi.ofNat_apply,
+          Finset.mem_Icc]
+        omega
+      refine (Finset.card_le_card hsub).trans (le_of_eq ?_)
+      rw [Fintype.card_piFinset]; simp only [Int.card_Icc, Finset.prod_const, Finset.card_univ,
+        Fintype.card_fin]
+      congr 1; omega
+  · rw [hcard, hSEcard]
+    exact Finset.card_le_card Finset.subset_union_left
+  · refine le_trans ?_ hlines
+    apply Finset.card_le_card_of_injOn (fun pq => (emb pq.1, emb pq.2))
+    · intro pq hpq
+      obtain ⟨hp, hq, -⟩ := Finset.mem_offDiag.mp (Finset.mem_filter.mp hpq).1
+      simp only [Finset.coe_filter, Set.mem_ofPred_eq, Finset.mem_product]
+      refine ⟨⟨Finset.mem_image_of_mem _ (Finset.mem_union_left _ hp),
+        Finset.mem_image_of_mem _ (Finset.mem_union_left _ hq)⟩, hnormA _ hp, hnormA _ hq,
+        hdist pq hpq⟩
+    · intro x _ y _ h
+      simp only [Prod.mk.injEq] at h
+      exact Prod.ext (emb_injective h.1) (emb_injective h.2)
+
+/- ### (e2) The asymptotic statement -/
+
+/-- The real-number chain from the two pigeonhole bounds to `n² ≤ C t`. -/
+theorem real_core (M Dr Dp K a P t n : ℝ) (hDp : 0 < Dp) (hDpDr : Dp ≤ Dr)
+    (hMD : 4 * Dr ≤ M) (hbig : 16 * Dr ^ 3 ≤ M ^ 2)
+    (F1 : M < (a + 1) * Dr) (F2 : a * (a - 1) < (P + 1) * Dp) (hP : P ≤ 2 * t)
+    (han : a ≤ n) (hK : 0 ≤ K) (F4 : n ≤ K * M) :
+    n ^ 2 ≤ 32 * Dr ^ 2 * Dp * K ^ 2 * t ∧ M ≤ 2 * Dr * n := by
+  have hDr : 0 < Dr := lt_of_lt_of_le hDp hDpDr
+  have hM : 0 < M := by linarith
+  -- a > 3
+  have ha3 : 3 < a := by
+    by_contra h; push Not at h
+    have : (a + 1) * Dr ≤ 4 * Dr := by nlinarith
+    linarith
+  -- 2 a Dr > M
+  have s1 : M < 2 * a * Dr := by nlinarith
+  -- M² < 4 a² Dr²
+  have s4 : M ^ 2 < 4 * a ^ 2 * Dr ^ 2 := by nlinarith
+  -- a² ≤ 2 a (a-1)
+  have s3 : a ^ 2 ≤ 2 * (a * (a - 1)) := by nlinarith
+  -- M² < 8 (P+1) Dp Dr²
+  have s5 : M ^ 2 < 8 * (P + 1) * Dp * Dr ^ 2 := by
+    have h1 : 4 * a ^ 2 * Dr ^ 2 ≤ 8 * (a * (a - 1)) * Dr ^ 2 := by nlinarith [sq_nonneg Dr]
+    have h2 : 8 * (a * (a - 1)) * Dr ^ 2 < 8 * ((P + 1) * Dp) * Dr ^ 2 := by
+      have : 0 < Dr ^ 2 := by positivity
+      nlinarith
+    nlinarith
+  -- P ≥ 1
+  have hP1 : 1 ≤ P := by
+    by_contra h; push Not at h
+    have h1 : 8 * (P + 1) * Dp * Dr ^ 2 < 16 * Dp * Dr ^ 2 := by
+      have : 0 < Dp * Dr ^ 2 := by positivity
+      nlinarith
+    have h2 : 16 * Dp * Dr ^ 2 ≤ 16 * Dr ^ 3 := by
+      have : 0 < Dr ^ 2 := by positivity
+      nlinarith
+    linarith
+  -- M² ≤ 32 Dr² Dp t
+  have s7 : M ^ 2 ≤ 32 * Dr ^ 2 * Dp * t := by
+    have h1 : 8 * (P + 1) * Dp * Dr ^ 2 ≤ 16 * P * Dp * Dr ^ 2 := by
+      have : 0 < Dp * Dr ^ 2 := by positivity
+      nlinarith
+    have h2 : 16 * P * Dp * Dr ^ 2 ≤ 32 * t * Dp * Dr ^ 2 := by
+      have : 0 < Dp * Dr ^ 2 := by positivity
+      nlinarith
+    nlinarith
+  have hn0 : 0 ≤ n := by linarith
+  refine ⟨?_, by nlinarith⟩
+  have h8 : n ^ 2 ≤ K ^ 2 * M ^ 2 := by
+    have := pow_le_pow_left₀ hn0 F4 2
+    rwa [mul_pow] at this
+  calc n ^ 2 ≤ K ^ 2 * M ^ 2 := h8
+    _ ≤ K ^ 2 * (32 * Dr ^ 2 * Dp * t) := by gcongr
+    _ = 32 * Dr ^ 2 * Dp * K ^ 2 * t := by ring
+
+/-- From `n² ≤ C t` and `C^k ≤ n` to `n^(2k-1) ≤ t^k`. -/
+theorem final_power (n t C : ℝ) (k : ℕ) (hk : 1 ≤ k) (hC : 0 < C) (hn : 0 < n) (ht : 0 ≤ t)
+    (h1 : n ^ 2 ≤ C * t) (h2 : C ^ k ≤ n) : n ^ (2 * k - 1) ≤ t ^ k := by
+  have key : n ^ (2 * k) ≤ C ^ k * t ^ k := by
+    rw [pow_mul, ← mul_pow]; exact pow_le_pow_left₀ (by positivity) h1 k
+  have e : n ^ (2 * k) = n ^ (2 * k - 1) * n := by rw [← pow_succ]; congr 1; omega
+  have h3 : C ^ k * t ^ k ≤ n * t ^ k := mul_le_mul_of_nonneg_right h2 (by positivity)
+  have h4 : n ^ (2 * k - 1) * n ≤ t ^ k * n := by rw [← e]; linarith
+  exact le_of_mul_le_mul_right h4 hn
+
+theorem two_pow_ge_one (j : ℕ) : (1 : ℝ) ≤ 2 ^ j := one_le_pow₀ (by norm_num)
+
+open scoped Classical in
+/-- **Kernel-checked Solymosi–Stojaković lower bound.** For every `k ≥ 1` there are arbitrarily
+large planar sets with no five collinear points and `|S|^(2k-1) ≤ t₄(S)^k`, i.e. at least
+`|S|^(2 - 1/k)` four-point lines. So the `o(n²)` of Erdős 101 cannot be improved to
+`O(n^(2-ε))` for any `ε > 0`. -/
+theorem many_four_point_lines (k : ℕ) (hk : 1 ≤ k) (N : ℕ) :
+    ∃ S : Finset ℝ², N ≤ S.card ∧ NonCollinearFor 5 (S : Set ℝ²) ∧
+      S.card ^ (2 * k - 1) ≤ (linesWithPointsFor 4 (S : Set ℝ²)).ncard ^ k := by
+  obtain ⟨d, hd⟩ : ∃ d, d = 13 * k + 12 + N := ⟨_, rfl⟩
+  have hgap : k * (13 * d + 10) + 3 * d + 3 ≤ d ^ 2 := by
+    have : (13 * k + 12) * d ≤ d * d := Nat.mul_le_mul_right d (by omega)
+    nlinarith
+  have hd1 : 1 ≤ d := by omega
+  -- natural-number facts about m = 2^d
+  have hm2 : (2 ^ d) ^ 2 = 2 ^ (2 * d) := by rw [← pow_mul, mul_comm]
+  have hmd : (2 ^ d) ^ d = 2 ^ (d ^ 2) := by rw [← pow_mul, sq]
+  have hdle : d ≤ 2 ^ d := Nat.lt_two_pow_self.le
+  have hDle : d * (2 ^ d) ^ 2 + 1 ≤ 2 ^ (3 * d + 1) := by
+    rw [hm2]
+    have h1 : d * 2 ^ (2 * d) ≤ 2 ^ d * 2 ^ (2 * d) := Nat.mul_le_mul_right _ hdle
+    have h3 : 2 ^ d * 2 ^ (2 * d) = 2 ^ (3 * d) := by rw [← pow_add]; ring_nf
+    have h4 : 1 ≤ 2 ^ (3 * d) := Nat.one_le_two_pow
+    rw [h3] at h1
+    rw [pow_succ]; omega
+  have hpre : 2 * (d * (2 ^ d) ^ 2 + 1) ≤ (2 ^ d) ^ d := by
+    rw [hmd]
+    calc 2 * (d * (2 ^ d) ^ 2 + 1) ≤ 2 * 2 ^ (3 * d + 1) := Nat.mul_le_mul_left 2 hDle
+      _ = 2 ^ (3 * d + 2) := by rw [pow_succ, pow_succ, pow_succ]; ring
+      _ ≤ 2 ^ (d ^ 2) := Nat.pow_le_pow_right (by norm_num) (by omega)
+  obtain ⟨S, a, P, h5, hn, han, ha, hP, hPt⟩ :=
+    count_construction d (2 ^ d) Nat.one_le_two_pow hpre
+  -- natural-number consequences of the floors
+  have hdm : 0 < d * (2 ^ d) ^ 2 := by positivity
+  have F1n : (2 ^ d) ^ d < (a + 1) * (d * (2 ^ d) ^ 2 + 1) := by
+    have h := Nat.lt_mul_div_succ ((2 ^ d) ^ d) (show 0 < d * (2 ^ d) ^ 2 + 1 by positivity)
+    calc (2 ^ d) ^ d < (d * (2 ^ d) ^ 2 + 1) * ((2 ^ d) ^ d / (d * (2 ^ d) ^ 2 + 1) + 1) := h
+      _ ≤ (d * (2 ^ d) ^ 2 + 1) * (a + 1) := Nat.mul_le_mul_left _ (by omega)
+      _ = (a + 1) * (d * (2 ^ d) ^ 2 + 1) := by ring
+  have F2n : a * (a - 1) < (P + 1) * (d * (2 ^ d) ^ 2) := by
+    have h := Nat.lt_mul_div_succ (a * (a - 1)) hdm
+    calc a * (a - 1) < (d * (2 ^ d) ^ 2) * (a * (a - 1) / (d * (2 ^ d) ^ 2) + 1) := h
+      _ ≤ (d * (2 ^ d) ^ 2) * (P + 1) := Nat.mul_le_mul_left _ (by omega)
+      _ = (P + 1) * (d * (2 ^ d) ^ 2) := by ring
+  have F4n : S.card ≤ (1 + 4 ^ d) * (2 ^ d) ^ d := by
+    have h1 : (3 * 2 ^ d + 1) ^ d ≤ 4 ^ d * (2 ^ d) ^ d := by
+      rw [← mul_pow]
+      exact Nat.pow_le_pow_left (by have := Nat.one_le_two_pow (n := d); omega) d
+    calc S.card ≤ (2 ^ d) ^ d + (3 * 2 ^ d + 1) ^ d := hn
+      _ ≤ (2 ^ d) ^ d + 4 ^ d * (2 ^ d) ^ d := Nat.add_le_add_left h1 _
+      _ = (1 + 4 ^ d) * (2 ^ d) ^ d := by ring
+  have ha1 : 1 ≤ a := by
+    by_contra h0; push Not at h0
+    have : a = 0 := by omega
+    subst this; simp at F1n
+    have := hpre; omega
+  -- move to ℝ
+  set M : ℝ := (2 : ℝ) ^ (d ^ 2) with hM
+  set Dr : ℝ := ((d * (2 ^ d) ^ 2 + 1 : ℕ) : ℝ) with hDr
+  set Dp : ℝ := ((d * (2 ^ d) ^ 2 : ℕ) : ℝ) with hDp
+  set K : ℝ := 1 + 4 ^ d with hK
+  have hMc : (((2 ^ d) ^ d : ℕ) : ℝ) = M := by rw [hM, hmd]; push_cast; ring
+  have hDpos : 0 < Dp := by rw [hDp]; exact_mod_cast hdm
+  have hDpDr : Dp ≤ Dr := by rw [hDp, hDr]; exact_mod_cast Nat.le_succ _
+  have hDrle : Dr ≤ 2 ^ (3 * d + 1) := by rw [hDr]; exact_mod_cast hDle
+  have hMbig : (2 : ℝ) ^ (3 * d + 3) * 2 ^ (k * (13 * d + 10)) ≤ M := by
+    rw [hM, ← pow_add]; exact pow_le_pow_right₀ (by norm_num) (by omega)
+  have hMD : 4 * Dr ≤ M := by
+    have : 4 * Dr ≤ 2 ^ (3 * d + 3) := by
+      rw [show 3 * d + 3 = (3 * d + 1) + 2 by ring, pow_add]; norm_num; linarith
+    nlinarith [two_pow_ge_one (k * (13 * d + 10))]
+  have hbig : 16 * Dr ^ 3 ≤ M ^ 2 := by
+    have h1 : 16 * Dr ^ 3 ≤ 16 * ((2 : ℝ) ^ (3 * d + 1)) ^ 3 := by
+      have : 0 ≤ Dr := by positivity
+      gcongr
+    have h2 : 16 * ((2 : ℝ) ^ (3 * d + 1)) ^ 3 = 2 ^ (9 * d + 7) := by
+      rw [← pow_mul, show (16 : ℝ) = 2 ^ 4 by norm_num, ← pow_add]; ring_nf
+    have h3 : (2 : ℝ) ^ (9 * d + 7) ≤ M ^ 2 := by
+      rw [hM, ← pow_mul]; exact pow_le_pow_right₀ (by norm_num) (by nlinarith)
+    linarith
+  have F1 : M < (a + 1) * Dr := by
+    rw [← hMc, hDr]; exact_mod_cast F1n
+  have F2 : (a : ℝ) * (a - 1) < (P + 1) * Dp := by
+    have hc : ((a * (a - 1) : ℕ) : ℝ) = (a : ℝ) * (a - 1) := by
+      push_cast [Nat.cast_sub ha1]; ring
+    rw [← hc, hDp]; exact_mod_cast F2n
+  have hP2 : (P : ℝ) ≤ 2 * (linesWithPointsFor 4 (S : Set ℝ²)).ncard := by exact_mod_cast hPt
+  have han' : (a : ℝ) ≤ S.card := by exact_mod_cast han
+  have F4 : (S.card : ℝ) ≤ K * M := by
+    rw [← hMc, hK]; exact_mod_cast F4n
+  obtain ⟨hmain, hlow⟩ := real_core M Dr Dp K a P _ _ hDpos hDpDr hMD hbig F1 F2 hP2 han'
+    (by positivity) F4
+  set C : ℝ := 32 * Dr ^ 2 * Dp * K ^ 2 with hC
+  have hCpos : 0 < C := by positivity
+  have hCle : C ≤ (2 : ℝ) ^ (13 * d + 10) := by
+    have e1 : K ≤ 2 ^ (2 * d + 1) := by
+      have : (4 : ℝ) ^ d = 2 ^ (2 * d) := by rw [pow_mul]; norm_num
+      rw [hK, this, pow_succ]; linarith [two_pow_ge_one (2 * d)]
+    have e2 : Dp ≤ 2 ^ (3 * d + 1) := hDpDr.trans hDrle
+    calc C = 32 * Dr ^ 2 * Dp * K ^ 2 := rfl
+      _ ≤ 32 * ((2 : ℝ) ^ (3 * d + 1)) ^ 2 * 2 ^ (3 * d + 1) * ((2 : ℝ) ^ (2 * d + 1)) ^ 2 := by
+          gcongr
+      _ = (2 : ℝ) ^ (13 * d + 10) := by
+          rw [← pow_mul, ← pow_mul, show (32 : ℝ) = 2 ^ 5 by norm_num, ← pow_add, ← pow_add,
+            ← pow_add]; congr 1; ring
+  have hpowk : C ^ k ≤ (2 : ℝ) ^ (k * (13 * d + 10)) := by
+    rw [mul_comm, pow_mul]; exact pow_le_pow_left₀ hCpos.le hCle k
+  have hnlow : (2 : ℝ) ^ (k * (13 * d + 10)) ≤ S.card := by
+    have h2Dr : 2 * Dr ≤ 2 ^ (3 * d + 2) := by
+      rw [show 3 * d + 2 = (3 * d + 1) + 1 by ring, pow_succ]; linarith
+    have hM2 : (2 : ℝ) ^ (3 * d + 2) * 2 ^ (k * (13 * d + 10)) ≤ M := by
+      refine le_trans ?_ hMbig
+      gcongr
+      · norm_num
+      · omega
+    have : (2 : ℝ) ^ (3 * d + 2) * 2 ^ (k * (13 * d + 10)) ≤ 2 ^ (3 * d + 2) * S.card := by
+      have h3 : 2 * Dr * (S.card : ℝ) ≤ 2 ^ (3 * d + 2) * S.card :=
+        mul_le_mul_of_nonneg_right h2Dr (by positivity)
+      linarith
+    exact le_of_mul_le_mul_left this (by positivity)
+  refine ⟨S, ?_, h5, ?_⟩
+  · have hN : (N : ℝ) ≤ 2 ^ (k * (13 * d + 10)) := by
+      have h := (Nat.lt_two_pow_self (n := k * (13 * d + 10))).le
+      have : N ≤ k * (13 * d + 10) := by nlinarith
+      exact_mod_cast this.trans h
+    exact_mod_cast (show (N : ℝ) ≤ S.card by linarith)
+  · have hnpos : (0 : ℝ) < S.card := lt_of_lt_of_le (by positivity) hnlow
+    have := final_power (S.card : ℝ) ((linesWithPointsFor 4 (S : Set ℝ²)).ncard : ℝ) C k hk hCpos
+      hnpos (by positivity) hmain (hpowk.trans hnlow)
+    exact_mod_cast this
+
+end OMA.Erdos101Spheres
