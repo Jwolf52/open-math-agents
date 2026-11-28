@@ -1,4 +1,4 @@
-# Erdős 142: uniform growth of r₃ above the golden ratio
+# Erdős 142: uniform growth of r₃ above, and just below, the golden ratio
 
 `RothGrowthAboveGolden.lean` has a single import, `FormalConjectures.ErdosProblems.«142»`, and is pinned to formal-conjectures 9097e2f90e66 and Lean 4.33.1.
 It uses only the axioms `propext`, `Classical.choice` and `Quot.sound`, and compiles in about 18 s:
@@ -9,11 +9,19 @@ It uses only the axioms `propext`, `Classical.choice` and `Quot.sound`, and comp
 |---|---|
 | `OMA.Erdos142Lib.r_three_growth_above_golden` | for every real `l > φ`: `∃ ε > 0, ∀ᶠ n, (1+ε) r 3 n ≤ r 3 ⌊l n⌋₊` |
 | `OMA.FibGrowth.roth_fib_growth` | for all `n`: `(N+1) R(F(2k+2) n) ≤ N R(F(2k+3) n)`, where `N = 12 F(2k+2)(4J+1)^k + 1` and `24 F(2k+2) k (4J+1)^k ≤ 2^J` |
+| `OMA.Erdos142Lib.r_three_growth_below_golden` | `∃ l < φ, ∃ ε > 0, ∀ᶠ n, (1+ε) r 3 n ≤ r 3 ⌊l n⌋₊` |
+| `OMA.FibGrowth.roth_growth_below_golden` | for every real `l > F(462)/F(461)`, which is below φ by about 10⁻¹⁹²: `∃ ε > 0, ∀ᶠ n, (1+ε) R(n) ≤ R(⌊l n⌋₊)` |
+| `OMA.FibGrowth.roth_mul` | the no-carry product `R(m) R(n) ≤ R((2m−1) n)` |
+| `OMA.FibGrowth.behrend_seed` | `2^230 + 1 ≤ R(2^317)`, from Mathlib's Behrend bound |
 | `OMA.Erdos142Lib.r_three_growth_13_8` | for all `n`: `9896 r 3 (8n) ≤ 9895 r 3 (13n)` (exact 63-term LP certificate) |
 | `OMA.FibGrowth.descent` | plateau descent: `2^J (F x − F w) ≤ 2^J (4J+1)(F(2x+w) − F(x+w)) + 2 F(2x+w)` when `x = w + d·2^(2J+1)` |
 
-The method uses only splitting, gluing and monotonicity, and for such arguments φ is the exact threshold.
+Above φ the method uses only splitting, gluing and monotonicity, and for such arguments φ is the exact threshold.
 Below φ, a continuous countermodel built by @eilamc14 satisfies all three inequalities and stays flat.
+
+Below φ, the same descent runs on the levels `[F(2j+1)u, F(2j+2)u]` down to `[u,u]`.
+Splitting then gives roughly `R(F(461)u) ≲ 2^230 R(u)`.
+A seed contradicts this: the no-carry product with Behrend's set gives `R(2^317) > 2^230`, and `2·2^317 − 1 ≤ F(461)`.
 
 ## Credits
 

@@ -12,7 +12,12 @@ import FormalConjectures.ErdosProblems.«142»
 * `OMA.FibGrowth.roth_growth_above_golden`: for every real `λ > φ` there is
   `ε > 0` with `(1+ε) R(n) ≤ R(⌊λ n⌋)` for all large `n`;
 * `OMA.Erdos142Lib.r_three_growth_above_golden` and `r_three_growth_13_8`: the
-  same for the upstream `Erdos142.r 3` (via `r_three_eq_rothNumberNat`).
+  same for the upstream `Erdos142.r 3` (via `r_three_eq_rothNumberNat`);
+* `OMA.FibGrowth.roth_growth_below_golden`: for every real `λ > F(462)/F(461)`
+  (strictly below `φ`), `∃ ε > 0`, `(1+ε) R(n) ≤ R(⌊λ n⌋)` for all large `n`;
+  `OMA.Erdos142Lib.r_three_growth_below_golden`: some `λ < φ` works for `r 3`.
+  Below `φ` the descent chain is closed by a seed: the no-carry product
+  `R(m) R(n) ≤ R((2m-1) n)` and Mathlib's Behrend bound `R(2^317) ≥ 2^230 + 1`.
 
 The golden ratio is the sharp threshold for arguments that only use splitting,
 gluing and monotonicity (@eilamc14, LeftToSolve note on GoldenRatioThreshold).
@@ -901,3 +906,441 @@ theorem r_three_growth_13_8 (n : ℕ) : 9896 * r 3 (8 * n) ≤ 9895 * r 3 (13 * 
   simpa only [r_three_eq_rothNumberNat] using Erdos142DoublingGrowth.roth_growth_13_8 n
 
 end OMA.Erdos142Lib
+
+/- ## Below the golden ratio: plateau descent plus a Behrend seed -/
+
+namespace OMA.FibGrowth
+
+open Finset
+
+/-- No-carry product: `R(m) R(n) ≤ R((2m-1) n)`, using digits in base `2n-1`. -/
+theorem roth_mul (m n : ℕ) (hm : 1 ≤ m) :
+    rothNumberNat m * rothNumberNat n ≤ rothNumberNat ((2 * m - 1) * n) := by
+  rcases Nat.eq_zero_or_pos n with hn | hn
+  · subst hn; simp
+  obtain ⟨A, hA, ca, fa⟩ := rothNumberNat_spec m
+  obtain ⟨B, hB, cb, fb⟩ := rothNumberNat_spec n
+  set q := 2 * n - 1 with hq
+  have hq0 : 0 < q := by omega
+  let f : ℕ × ℕ → ℕ := fun p => q * p.1 + p.2
+  have hdiv (a b : ℕ) (hb : b < q) : (q * a + b) / q = a := by
+    rw [Nat.mul_add_div hq0, Nat.div_eq_of_lt hb, Nat.add_zero]
+  have hmod (a b : ℕ) (hb : b < q) : (q * a + b) % q = b := by
+    rw [Nat.mul_add_mod, Nat.mod_eq_of_lt hb]
+  have bB {b} (h : b ∈ B) : b < n := mem_range.mp (hB h)
+  have aA {a} (h : a ∈ A) : a < m := mem_range.mp (hA h)
+  have inj : Set.InjOn f ↑(A ×ˢ B) := by
+    rintro ⟨a, b⟩ hab ⟨a', b'⟩ hab' h
+    simp only [coe_product, Set.mem_prod, mem_coe] at hab hab'
+    have hb := bB hab.2
+    have hb' := bB hab'.2
+    simp only [f] at h
+    have e1 := hdiv a b (by omega)
+    have e2 := hmod a b (by omega)
+    rw [h] at e1 e2
+    rw [hdiv a' b' (by omega)] at e1
+    rw [hmod a' b' (by omega)] at e2
+    rw [e1, e2]
+  set U := (A ×ˢ B).image f
+  have tag {v} (h : v ∈ U) : ∃ a ∈ A, ∃ b ∈ B, v = q * a + b := by
+    obtain ⟨⟨a, b⟩, hab, rfl⟩ := mem_image.mp h
+    rw [mem_product] at hab
+    exact ⟨a, hab.1, b, hab.2, rfl⟩
+  have free : ThreeAPFree (↑U : Set ℕ) := by
+    apply threeAPFree_iff_eq_right.mpr
+    intro x hx y hy z hz eq
+    obtain ⟨a1, ha1, b1, hb1, rfl⟩ := tag hx
+    obtain ⟨a2, ha2, b2, hb2, rfl⟩ := tag hy
+    obtain ⟨a3, ha3, b3, hb3, rfl⟩ := tag hz
+    have l1 := bB hb1
+    have l2 := bB hb2
+    have l3 := bB hb3
+    have e : q * (a1 + a3) + (b1 + b3) = q * (a2 + a2) + (b2 + b2) := by
+      rw [Nat.mul_add, Nat.mul_add]; omega
+    have eb : b1 + b3 = b2 + b2 := by
+      have h' : (q * (a1 + a3) + (b1 + b3)) % q = (q * (a2 + a2) + (b2 + b2)) % q := by rw [e]
+      rwa [hmod _ _ (by omega), hmod _ _ (by omega)] at h'
+    have ea : a1 + a3 = a2 + a2 := by
+      have h' : (q * (a1 + a3) + (b1 + b3)) / q = (q * (a2 + a2) + (b2 + b2)) / q := by rw [e]
+      rwa [hdiv _ _ (by omega), hdiv _ _ (by omega)] at h'
+    have h1 := threeAPFree_iff_eq_right.mp fa ha1 ha2 ha3 ea
+    have h2 := threeAPFree_iff_eq_right.mp fb hb1 hb2 hb3 eb
+    rw [h1, h2]
+  apply free.le_rothNumberNat
+  · intro v hv
+    obtain ⟨a, ha, b, hb, rfl⟩ := tag hv
+    have := aA ha
+    have := bB hb
+    have : q * a ≤ q * (m - 1) := Nat.mul_le_mul_left q (by omega)
+    have e : q * (m - 1) + n ≤ (2 * m - 1) * n := by
+      rw [hq]
+      rcases m with _ | m
+      · omega
+      · simp only [Nat.add_sub_cancel]
+        rw [show 2 * (m + 1) - 1 = 2 * m + 1 by omega]
+        rcases n with _ | n
+        · omega
+        · rw [show 2 * (n + 1) - 1 = 2 * n + 1 by omega]; nlinarith
+    omega
+  · rw [card_image_of_injOn inj, card_product, ca, cb]
+
+/-- `i ↦ R(i n)` satisfies splitting, gluing and monotonicity. -/
+theorem sgm_roth (n : ℕ) : SGM (fun i => (rothNumberNat (i * n) : ℤ)) where
+  sub a b := by
+    simp only [Nat.add_mul]
+    exact_mod_cast rothNumberNat_add_le (a * n) (b * n)
+  glue a b h := by
+    rcases Nat.eq_zero_or_pos (b * n) with hb | hb
+    · rw [hb, rothNumberNat_zero, Nat.cast_zero, add_zero]
+      exact_mod_cast rothNumberNat.monotone (Nat.mul_le_mul_right n (by omega))
+    · have := Erdos142DoublingGrowth.glue (a * n) (b * n) ((2 * a + b) * n) hb
+        (Nat.mul_le_mul_right n h) (by nlinarith)
+      exact_mod_cast this
+  mono a b h := by
+    exact_mod_cast rothNumberNat.monotone (Nat.mul_le_mul_right n h)
+
+variable {F : ℕ → ℤ}
+
+/-- Plateau error of the level-`j` interval `[F(2j+1) u, F(2j+2) u]` below φ. -/
+def D' (F : ℕ → ℤ) (u j : ℕ) : ℤ := F (Nat.fib (2 * j + 2) * u) - F (Nat.fib (2 * j + 1) * u)
+
+theorem level' (hF : SGM F) (J c j : ℕ) :
+    2 ^ J * D' F (2 ^ (2 * J + 1) * c) j ≤
+      2 ^ J * (4 * J + 1) * D' F (2 ^ (2 * J + 1) * c) (j + 1) +
+        2 * F (Nat.fib (2 * j + 4) * (2 ^ (2 * J + 1) * c)) := by
+  set u := 2 ^ (2 * J + 1) * c
+  have f2 : Nat.fib (2 * j + 2) = Nat.fib (2 * j) + Nat.fib (2 * j + 1) := Nat.fib_add_two
+  have f3 : Nat.fib (2 * j + 3) = Nat.fib (2 * j + 1) + Nat.fib (2 * j + 2) := Nat.fib_add_two
+  have f4 : Nat.fib (2 * j + 4) = Nat.fib (2 * j + 2) + Nat.fib (2 * j + 3) := Nat.fib_add_two
+  have h := descent hF (Nat.fib (2 * j + 2) * u) (Nat.fib (2 * j + 1) * u)
+    (Nat.fib (2 * j) * c) J (by rw [f2]; dsimp [u]; ring)
+  have e1 : 2 * (Nat.fib (2 * j + 2) * u) + Nat.fib (2 * j + 1) * u = Nat.fib (2 * j + 4) * u := by
+    rw [f4, f3]; ring
+  have e2 : Nat.fib (2 * j + 2) * u + Nat.fib (2 * j + 1) * u = Nat.fib (2 * j + 3) * u := by
+    rw [f3]; ring
+  rw [e1, e2] at h
+  unfold D'
+  rw [show 2 * (j + 1) + 2 = 2 * j + 4 by ring, show 2 * (j + 1) + 1 = 2 * j + 3 by ring]
+  exact h
+
+theorem chain' (hF : SGM F) (J c K : ℕ) : ∀ t j : ℕ, j + t = K →
+    2 ^ J * D' F (2 ^ (2 * J + 1) * c) j ≤
+      2 ^ J * (4 * J + 1) ^ t * D' F (2 ^ (2 * J + 1) * c) K +
+        2 * t * (4 * J + 1) ^ t * F (Nat.fib (2 * K + 2) * (2 ^ (2 * J + 1) * c)) := by
+  set u := 2 ^ (2 * J + 1) * c
+  intro t
+  induction t with
+  | zero => intro j hj; subst hj; simp
+  | succ t ih =>
+    intro j hj
+    have hl := level' hF J c j
+    have hi := ih (j + 1) (by omega)
+    set B : ℤ := 4 * J + 1
+    have hB : 1 ≤ B := by dsimp [B]; omega
+    have hBt : (1 : ℤ) ≤ B ^ (t + 1) := one_le_pow₀ hB
+    set Y := F (Nat.fib (2 * K + 2) * u)
+    have hXY : F (Nat.fib (2 * j + 4) * u) ≤ Y :=
+      hF.mono _ _ (Nat.mul_le_mul_right _ (Nat.fib_mono (by omega)))
+    have hY : 0 ≤ Y := hF.nonneg _
+    have k1 := mul_le_mul_of_nonneg_left hi (show (0 : ℤ) ≤ B by omega)
+    have k2 : F (Nat.fib (2 * j + 4) * u) ≤ B ^ (t + 1) * Y := by nlinarith
+    have e : B ^ (t + 1) = B ^ t * B := pow_succ B t
+    push_cast
+    rw [e] at k2 ⊢
+    nlinarith
+
+/-- Growth just below the golden ratio, from a seed `s F(i) ≤ F(L i)` with `s > 2^K`. -/
+theorem below_growth (hF : SGM F) (K J L : ℕ) (hL : L ≤ Nat.fib (2 * K + 1))
+    (hseed : ∀ i, (2 ^ K + 1) * F i ≤ F (L * i))
+    (hJ : 4 * 2 ^ K * (2 ^ K + 1) * K * (4 * J + 1) ^ K ≤ 2 ^ J) :
+    (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 2 : ℤ) *
+        F (Nat.fib (2 * K + 1) * 2 ^ (2 * J + 1)) ≤
+      (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 1) *
+        F (Nat.fib (2 * K + 2) * 2 ^ (2 * J + 1)) := by
+  have hu : 2 ^ (2 * J + 1) = 2 ^ (2 * J + 1) * 1 := by ring
+  rw [hu]
+  set u := 2 ^ (2 * J + 1) * 1
+  set B : ℤ := 4 * J + 1
+  set T : ℤ := 2 ^ J
+  have hB : 1 ≤ B := by dsimp [B]; omega
+  set W := F (Nat.fib (2 * K + 1) * u)
+  set X := F (Nat.fib (2 * K + 2) * u)
+  have hDK : D' F u K = X - W := rfl
+  have hWX : W ≤ X := hF.mono _ _ (Nat.mul_le_mul_right _ (Nat.fib_mono (by omega)))
+  have hW0 : 0 ≤ W := hF.nonneg _
+  set Z : ℤ := T * B ^ K * (X - W) + 2 * K * B ^ K * X
+  -- uniform bound on the plateau errors
+  have hZ : ∀ j, j ≤ K → T * D' F u j ≤ Z := by
+    intro j hj
+    have h := chain' hF J 1 K (K - j) j (by omega)
+    rw [hDK] at h
+    have hBt : B ^ (K - j) ≤ B ^ K := pow_le_pow_right₀ hB (by omega)
+    have hX0 : 0 ≤ X := hF.nonneg _
+    have m1 : T * B ^ (K - j) * (X - W) ≤ T * B ^ K * (X - W) := by
+      apply mul_le_mul_of_nonneg_right _ (by linarith)
+      exact mul_le_mul_of_nonneg_left hBt (by positivity)
+    have m2 : 2 * ((K - j : ℕ) : ℤ) * B ^ (K - j) * X ≤ 2 * K * B ^ K * X := by
+      apply mul_le_mul_of_nonneg_right _ hX0
+      have : ((K - j : ℕ) : ℤ) ≤ K := by exact_mod_cast Nat.sub_le K j
+      have := mul_le_mul this hBt (by positivity) (by positivity)
+      linear_combination 2 * this
+    dsimp [Z, T]; linarith
+  -- heights at most double per level
+  have hH : ∀ m, m ≤ K → T * F (Nat.fib (2 * m + 1) * u) + Z ≤ 2 ^ m * (T * F u + Z) := by
+    intro m
+    induction m with
+    | zero => intro _; simp [Nat.fib_one]
+    | succ m ih =>
+      intro hm
+      have ih := ih (by omega)
+      have hs := hF.sub (Nat.fib (2 * m + 2) * u) (Nat.fib (2 * m + 1) * u)
+      have hf : Nat.fib (2 * (m + 1) + 1) = Nat.fib (2 * m + 1) + Nat.fib (2 * m + 2) := by
+        rw [show 2 * (m + 1) + 1 = (2 * m + 1) + 2 by ring]; exact Nat.fib_add_two
+      rw [show Nat.fib (2 * m + 2) * u + Nat.fib (2 * m + 1) * u = Nat.fib (2 * (m + 1) + 1) * u by
+        rw [hf]; ring] at hs
+      have hz := hZ m (by omega)
+      unfold D' at hz
+      have hT : (0 : ℤ) ≤ T := by positivity
+      have := mul_le_mul_of_nonneg_left hs hT
+      rw [pow_succ]
+      linear_combination this + hz + 2 * ih
+  have hK : T * W + Z ≤ 2 ^ K * (T * F u + Z) := hH K le_rfl
+  have hZ0 : 0 ≤ Z := by
+    have hX0 : 0 ≤ X := hF.nonneg _
+    have : (0 : ℤ) ≤ B ^ K := by positivity
+    dsimp [Z]
+    have := mul_nonneg (mul_nonneg (show (0 : ℤ) ≤ T by positivity) this) (show (0 : ℤ) ≤ X - W by linarith)
+    have := mul_nonneg (mul_nonneg (show (0 : ℤ) ≤ 2 * K by positivity) (show (0 : ℤ) ≤ B ^ K by positivity)) hX0
+    linarith
+  -- seed
+  have hseedK : (2 ^ K + 1) * F u ≤ W := by
+    have := hseed u
+    have hm := hF.mono (L * u) (Nat.fib (2 * K + 1) * u) (Nat.mul_le_mul_right _ hL)
+    linarith
+  have hT : (0 : ℤ) < T := by positivity
+  set S : ℤ := 2 ^ K
+  have hS : (1 : ℤ) ≤ S := one_le_pow₀ (by norm_num)
+  have hJ' : 4 * S * (S + 1) * K * B ^ K ≤ T := by dsimp [S, B, T]; exact_mod_cast hJ
+  -- (S+1) T W + (S+1) Z ≤ S T (S+1) F u + S (S+1) Z ≤ S T W + S (S+1) Z
+  have c1 := mul_le_mul_of_nonneg_left hK (show (0 : ℤ) ≤ S + 1 by positivity)
+  have c2 := mul_le_mul_of_nonneg_left hseedK (show (0 : ℤ) ≤ S * T by positivity)
+  have main : T * W ≤ S * (S + 1) * Z := by
+    have h3 := mul_nonneg (show (0 : ℤ) ≤ S + 1 by positivity) hZ0
+    linear_combination c1 + c2 + h3
+  have hBK : (1 : ℤ) ≤ B ^ K := one_le_pow₀ hB
+  have g1 : 2 * (S * (S + 1) * (2 * K * B ^ K * W)) ≤ T * W := by
+    have := mul_le_mul_of_nonneg_right hJ' hW0; linear_combination this
+  have g2 : 2 * (S * (S + 1) * (2 * K * B ^ K * (X - W))) ≤ T * (X - W) := by
+    have := mul_le_mul_of_nonneg_right hJ' (show (0 : ℤ) ≤ X - W by linarith); linear_combination this
+  have fin : T * W ≤ T * ((2 * S * (S + 1) * B ^ K + 1) * (X - W)) := by
+    simp only [Z] at main; linear_combination 2 * main + g1 + g2
+  have := le_of_mul_le_mul_left fin hT
+  have e : (2 : ℤ) ^ (K + 1) = 2 * S := by rw [pow_succ]; ring
+  rw [e]
+  linear_combination this
+
+theorem exists_J' (C K : ℕ) : ∃ J, C * (4 * J + 1) ^ K ≤ 2 ^ J := by
+  set C' : ℝ := C * 5 ^ K + 1
+  have hC : 0 < C' := by positivity
+  have ht := (tendsto_pow_const_div_const_pow_of_one_lt K (by norm_num : (1 : ℝ) < 2)).eventually
+    (gt_mem_nhds (show (0 : ℝ) < 1 / C' by positivity))
+  obtain ⟨J0, hJ0⟩ := Filter.eventually_atTop.mp ht
+  refine ⟨max J0 1, ?_⟩
+  set J := max J0 1
+  have hJ1 : 1 ≤ J := le_max_right _ _
+  have h := hJ0 J (le_max_left _ _)
+  have h2 : (0 : ℝ) < 2 ^ J := by positivity
+  rw [div_lt_div_iff₀ h2 hC, one_mul] at h
+  have h5 : ((4 * J + 1 : ℕ) : ℝ) ^ K ≤ 5 ^ K * (J : ℝ) ^ K := by
+    rw [← mul_pow]
+    apply pow_le_pow_left₀ (by positivity)
+    have : (1 : ℝ) ≤ J := by exact_mod_cast hJ1
+    push_cast; linarith
+  have : ((C * (4 * J + 1) ^ K : ℕ) : ℝ) ≤ 2 ^ J := by
+    push_cast
+    have hk : (0 : ℝ) ≤ C := by positivity
+    have := mul_le_mul_of_nonneg_left h5 hk
+    push_cast at this
+    nlinarith [pow_nonneg (show (0 : ℝ) ≤ J by positivity) K]
+  exact_mod_cast this
+
+/-- From growth on multiples `(N+1) R(Q m) ≤ N R(P m)` to growth at every real
+dilation `l > P/Q`, for all large `n`. -/
+theorem eventually_of_multiples (P Q N : ℕ) (hQ1 : 1 ≤ Q) (hN : 1 ≤ N)
+    (hg : ∀ m, (N + 1) * rothNumberNat (Q * m) ≤ N * rothNumberNat (P * m))
+    (l : ℝ) (hPQ : (P : ℝ) < l * Q) :
+    ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ n : ℕ in Filter.atTop,
+      (1 + ε) * (rothNumberNat n : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by
+  have hQ : (1 : ℝ) ≤ Q := by exact_mod_cast hQ1
+  refine ⟨1 / N, by positivity, ?_⟩
+  have hgap : 0 < l * Q - P := sub_pos.mpr hPQ
+  rw [Filter.eventually_atTop]
+  obtain ⟨n0, hn0⟩ := exists_nat_ge ((P + 1) * Q / (l * Q - P))
+  refine ⟨n0, fun n hn => ?_⟩
+  set m := n / Q + 1
+  have hnm : n ≤ Q * m := by
+    dsimp [m]; nlinarith [Nat.div_add_mod n Q, Nat.mod_lt n (show 0 < Q by omega)]
+  have hPm : P * m ≤ ⌊l * n⌋₊ := by
+    apply Nat.le_floor
+    have hdiv : ((n / Q : ℕ) : ℝ) * Q ≤ n := by exact_mod_cast Nat.div_mul_le_self n Q
+    have hn' : (P + 1) * Q / (l * Q - P) ≤ n := le_trans hn0 (by exact_mod_cast hn)
+    rw [div_le_iff₀ hgap] at hn'
+    have hQpos : (0 : ℝ) < Q := by linarith
+    push_cast [m]
+    have h1 : (P : ℝ) * ((n / Q : ℕ) : ℝ) * Q ≤ P * n := by
+      have := mul_le_mul_of_nonneg_left hdiv (show (0 : ℝ) ≤ P by positivity); linarith
+    nlinarith
+  have hR1 : rothNumberNat n ≤ rothNumberNat (Q * m) := rothNumberNat.monotone hnm
+  have hR2 : rothNumberNat (P * m) ≤ rothNumberNat ⌊l * n⌋₊ := rothNumberNat.monotone hPm
+  have hNpos : (0 : ℝ) < N := by exact_mod_cast hN
+  have hg' : ((N : ℝ) + 1) * rothNumberNat (Q * m) ≤ N * rothNumberNat (P * m) := by
+    exact_mod_cast hg m
+  have e1 : (1 + 1 / (N : ℝ)) * rothNumberNat n = ((N + 1) * rothNumberNat n) / N := by
+    field_simp
+  rw [e1, div_le_iff₀ hNpos]
+  have a1 : ((rothNumberNat n : ℕ) : ℝ) ≤ rothNumberNat (Q * m) := by exact_mod_cast hR1
+  have a2 : ((rothNumberNat (P * m) : ℕ) : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by exact_mod_cast hR2
+  nlinarith
+
+set_option exponentiation.threshold 600 in
+theorem fib_461 : 2 ^ 318 - 1 ≤ Nat.fib 461 := by
+  norm_num
+
+theorem behrend_seed : 2 ^ 230 + 1 ≤ rothNumberNat (2 ^ 317) := by
+  have hB := Behrend.roth_lower_bound (N := 2 ^ 317)
+  rw [Nat.cast_pow, Nat.cast_ofNat, Real.log_pow] at hB
+  have hl1 := Real.log_two_lt_d9
+  have hl2 := Real.log_two_gt_d9
+  have hsq : √((317 : ℕ) * Real.log 2) ≤ 14.83 := by
+    rw [Real.sqrt_le_left (by norm_num)]
+    push_cast; nlinarith
+  have hexp : Real.exp (4 * 14.83) ≤ 2 ^ 86 := by
+    have : (2 : ℝ) ^ 86 = Real.exp (86 * Real.log 2) := by
+      rw [show (86 : ℝ) * Real.log 2 = ((86 : ℕ) : ℝ) * Real.log 2 by norm_num,
+        Real.exp_nat_mul, Real.exp_log (by norm_num)]
+    rw [this, Real.exp_le_exp]
+    nlinarith
+  have key : (2 : ℝ) ^ 231 ≤ 2 ^ 317 * Real.exp (-4 * √((317 : ℕ) * Real.log 2)) := by
+    have h1 : Real.exp (-(4 * 14.83)) ≤ Real.exp (-4 * √((317 : ℕ) * Real.log 2)) := by
+      rw [Real.exp_le_exp]; linarith
+    have h2 : (2 : ℝ) ^ 231 * Real.exp (4 * 14.83) ≤ 2 ^ 317 := by
+      have := mul_le_mul_of_nonneg_left hexp (show (0 : ℝ) ≤ 2 ^ 231 by positivity)
+      rw [← pow_add] at this
+      exact this
+    rw [Real.exp_neg] at h1
+    have hpos := Real.exp_pos (4 * 14.83)
+    have h3 : (2 : ℝ) ^ 231 ≤ 2 ^ 317 * (Real.exp (4 * 14.83))⁻¹ := by
+      rw [le_mul_inv_iff₀ hpos]; exact h2
+    calc (2 : ℝ) ^ 231 ≤ 2 ^ 317 * (Real.exp (4 * 14.83))⁻¹ := h3
+      _ ≤ _ := mul_le_mul_of_nonneg_left h1 (by positivity)
+  have : ((2 ^ 230 + 1 : ℕ) : ℝ) ≤ rothNumberNat (2 ^ 317) := by
+    rw [Nat.cast_add, Nat.cast_pow, Nat.cast_ofNat, Nat.cast_one]
+    have : (2 : ℝ) ^ 230 + 1 ≤ 2 ^ 231 := by norm_num
+    linarith
+  exact_mod_cast this
+
+
+end OMA.FibGrowth
+
+namespace OMA.FibGrowth
+
+/-- Step 1: the seed inequality for `i ↦ R(i n)`. -/
+theorem seed_mul (K m n : ℕ) (hm : 1 ≤ m) (hs : 2 ^ K + 1 ≤ rothNumberNat m) (i : ℕ) :
+    (2 ^ K + 1 : ℤ) * (rothNumberNat (i * n) : ℤ) ≤ (rothNumberNat ((2 * m - 1) * i * n) : ℤ) := by
+  have h1 := roth_mul m (i * n) hm
+  have h2 := Nat.mul_le_mul_right (rothNumberNat (i * n)) hs
+  rw [← Nat.mul_assoc] at h1
+  exact_mod_cast le_trans h2 h1
+
+/-- Step 2: the abstract descent applied to `i ↦ R(i n)`, still over `ℤ`. -/
+theorem below_on_multiples (K m J n : ℕ) (hm : 1 ≤ m) (hs : 2 ^ K + 1 ≤ rothNumberNat m)
+    (hL : 2 * m - 1 ≤ Nat.fib (2 * K + 1))
+    (hJ : 4 * 2 ^ K * (2 ^ K + 1) * K * (4 * J + 1) ^ K ≤ 2 ^ J) :
+    (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 2 : ℤ) *
+        (rothNumberNat (Nat.fib (2 * K + 1) * 2 ^ (2 * J + 1) * n) : ℤ) ≤
+      (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 1) *
+        (rothNumberNat (Nat.fib (2 * K + 2) * 2 ^ (2 * J + 1) * n) : ℤ) :=
+  below_growth (sgm_roth n) K J (2 * m - 1) hL (seed_mul K m n hm hs) hJ
+
+/-- Step 3: the same inequality over `ℕ`. -/
+theorem below_on_multiples_nat (K m J n : ℕ) (hm : 1 ≤ m) (hs : 2 ^ K + 1 ≤ rothNumberNat m)
+    (hL : 2 * m - 1 ≤ Nat.fib (2 * K + 1))
+    (hJ : 4 * 2 ^ K * (2 ^ K + 1) * K * (4 * J + 1) ^ K ≤ 2 ^ J) :
+    (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 1 + 1) *
+        rothNumberNat (Nat.fib (2 * K + 1) * 2 ^ (2 * J + 1) * n) ≤
+      (2 ^ (K + 1) * (2 ^ K + 1) * (4 * J + 1) ^ K + 1) *
+        rothNumberNat (Nat.fib (2 * K + 2) * 2 ^ (2 * J + 1) * n) := by
+  have h := below_on_multiples K m J n hm hs hL hJ
+  rw [add_assoc] at ⊢
+  zify
+  rw [show (1 : ℤ) + 1 = 2 by norm_num]
+  exact h
+
+/-- Step 4: growth on multiples from any seed. -/
+theorem growth_of_seed (K m : ℕ) (hm : 1 ≤ m) (hs : 2 ^ K + 1 ≤ rothNumberNat m)
+    (hL : 2 * m - 1 ≤ Nat.fib (2 * K + 1)) :
+    ∃ N u : ℕ, 1 ≤ N ∧ 1 ≤ u ∧ ∀ n, (N + 1) * rothNumberNat (Nat.fib (2 * K + 1) * u * n) ≤
+      N * rothNumberNat (Nat.fib (2 * K + 2) * u * n) := by
+  obtain ⟨J, hJ⟩ := exists_J' (4 * 2 ^ K * (2 ^ K + 1) * K) K
+  exact ⟨_, _, Nat.le_add_left 1 _, Nat.one_le_two_pow,
+    fun n => below_on_multiples_nat K m J n hm hs hL hJ⟩
+
+/-- Step 5: the parameters of the Behrend seed fit Fibonacci index 461. -/
+theorem seed_fits : 2 * 2 ^ 317 - 1 ≤ Nat.fib (2 * 230 + 1) := by
+  rw [show 2 * 230 + 1 = 461 by norm_num, ← pow_succ']
+  exact fib_461
+
+/-- Step 6: growth on multiples at `F(462)/F(461)`. -/
+theorem growth_461 : ∃ N u : ℕ, 1 ≤ N ∧ 1 ≤ u ∧ ∀ n,
+    (N + 1) * rothNumberNat (Nat.fib 461 * u * n) ≤ N * rothNumberNat (Nat.fib 462 * u * n) := by
+  have h := growth_of_seed 230 (2 ^ 317) Nat.one_le_two_pow behrend_seed seed_fits
+  rw [show 2 * 230 + 1 = 461 by norm_num, show 2 * 230 + 2 = 462 by norm_num] at h
+  exact h
+
+/-- Step 7: **growth strictly below the golden ratio.** For every real
+`l > F(462)/F(461)` (a number below `φ`) there is `ε > 0` with
+`(1+ε) R(n) ≤ R(⌊l n⌋)` for all large `n`. -/
+theorem roth_growth_below_golden (l : ℝ) (hl : (Nat.fib 462 : ℝ) < l * Nat.fib 461) :
+    ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ n : ℕ in Filter.atTop,
+      (1 + ε) * (rothNumberNat n : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by
+  obtain ⟨N, u, hN, hu, hg⟩ := growth_461
+  have hf : 0 < Nat.fib 461 := Nat.fib_pos.mpr (by norm_num)
+  have hQ : 1 ≤ Nat.fib 461 * u := Nat.mul_pos hf hu
+  apply eventually_of_multiples (Nat.fib 462 * u) (Nat.fib 461 * u) N hQ hN hg l
+  have hu' : (0 : ℝ) < u := by exact_mod_cast hu
+  have := mul_lt_mul_of_pos_right hl hu'
+  rw [Nat.cast_mul, Nat.cast_mul]
+  linarith [this, show l * (Nat.fib 461 : ℝ) * u = l * ((Nat.fib 461 : ℝ) * u) by ring]
+
+theorem fib_ratio_lt_golden : (Nat.fib 462 : ℝ) < Real.goldenRatio * Nat.fib 461 := by
+  have h := Real.fib_succ_sub_goldenRatio_mul_fib 461
+  have hneg : Real.goldenConj ^ 461 < 0 := Odd.pow_neg ⟨230, rfl⟩ Real.goldenConj_neg
+  generalize Real.goldenConj ^ 461 = c at h hneg
+  generalize hA : ((Nat.fib (461 + 1) : ℕ) : ℝ) = A at h ⊢
+  linarith
+
+/-- A midpoint between `A/C` and `B` lies strictly between them. -/
+theorem mid_aux (A B C : ℝ) (hC : 0 < C) (h : A < B * C) :
+    A < (A / C + B) / 2 * C ∧ (A / C + B) / 2 < B := by
+  have e : (A / C + B) / 2 * C = (A + B * C) / 2 := by
+    rw [div_mul_eq_mul_div, add_mul, div_mul_cancel₀ A hC.ne']
+  have h2 : A / C < B := by rw [div_lt_iff₀ hC]; linarith
+  constructor
+  · rw [e]; linarith
+  · linarith
+
+/-- There is a dilation strictly below the golden ratio with uniform growth. -/
+theorem exists_growth_below_golden : ∃ l : ℝ, l < Real.goldenRatio ∧ ∃ ε : ℝ, 0 < ε ∧
+    ∀ᶠ n : ℕ in Filter.atTop, (1 + ε) * (rothNumberNat n : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by
+  have hpos : (0 : ℝ) < Nat.fib 461 := by exact_mod_cast Nat.fib_pos.mpr (by norm_num)
+  have hm := mid_aux _ _ _ hpos fib_ratio_lt_golden
+  exact ⟨_, hm.2, roth_growth_below_golden _ hm.1⟩
+
+end OMA.FibGrowth
+
+/-- Growth of the upstream `r 3` at a dilation strictly below the golden ratio. -/
+theorem OMA.Erdos142Lib.r_three_growth_below_golden : ∃ l : ℝ, l < Real.goldenRatio ∧
+    ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ n : ℕ in Filter.atTop,
+      (1 + ε) * (Erdos142.r 3 n : ℝ) ≤ Erdos142.r 3 ⌊l * n⌋₊ := by
+  simpa only [OMA.Erdos142Lib.r_three_eq_rothNumberNat] using
+    OMA.FibGrowth.exists_growth_below_golden
