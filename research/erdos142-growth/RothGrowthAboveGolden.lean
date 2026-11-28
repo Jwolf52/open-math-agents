@@ -15,7 +15,12 @@ import FormalConjectures.ErdosProblems.«142»
   same for the upstream `Erdos142.r 3` (via `r_three_eq_rothNumberNat`);
 * `OMA.FibGrowth.roth_growth_below_golden`: for every real `λ > F(462)/F(461)`
   (strictly below `φ`), `∃ ε > 0`, `(1+ε) R(n) ≤ R(⌊λ n⌋)` for all large `n`;
-  `OMA.Erdos142Lib.r_three_growth_below_golden`: some `λ < φ` works for `r 3`.
+  `OMA.Erdos142Lib.r_three_growth_below_golden`: some `λ < φ` works for `r 3`;
+* `OMA.FibGrowth.roth_growth_below_golden_117` and
+  `OMA.Erdos142Lib.r_three_growth_below_golden_117`: the same for every
+  `λ > F(118)/F(117)` (below `φ` by about `3·10⁻⁴⁹`), using an explicit seed:
+  the radix-71 sphere layer `SeedCount.sphere_seed : 2^58 + 1 ≤ R((71^13+1)/2)`,
+  whose size 387740249305636864 is computed by the kernel (`SeedCount.card_sphere`).
   Below `φ` the descent chain is closed by a seed: the no-carry product
   `R(m) R(n) ≤ R((2m-1) n)` and Mathlib's Behrend bound `R(2^317) ≥ 2^230 + 1`.
 
@@ -1344,3 +1349,318 @@ theorem OMA.Erdos142Lib.r_three_growth_below_golden : ∃ l : ℝ, l < Real.gold
       (1 + ε) * (Erdos142.r 3 n : ℝ) ≤ Erdos142.r 3 ⌊l * n⌋₊ := by
   simpa only [OMA.Erdos142Lib.r_three_eq_rothNumberNat] using
     OMA.FibGrowth.exists_growth_below_golden
+
+namespace SeedCount
+
+/-- Reduced energy of digit `v ∈ [0,36)`: `((2v-35)^2 - 1)/8`, a triangular number. -/
+def val (v : ℕ) : ℕ := if v < 18 then (17 - v) * (18 - v) / 2 else (v - 18) * (v - 17) / 2
+
+def vals : List ℕ := List.ofFn (fun a : Fin 36 => val a)
+
+/-- Pointwise sum of coefficient lists. -/
+def addL : List ℕ → List ℕ → List ℕ
+  | [], q => q
+  | p, [] => p
+  | a :: p, b :: q => (a + b) :: addL p q
+
+/-- Multiply by `X^x` and truncate to length `n`. -/
+def shiftT (n x : ℕ) (p : List ℕ) : List ℕ := (List.replicate x 0 ++ p).take n
+
+/-- One digit: `p ↦ Σ_{x ∈ vals} X^x p`, truncated to length `n`. -/
+def step (n : ℕ) (p : List ℕ) : List ℕ := vals.foldl (fun acc x => addL acc (shiftT n x p)) []
+
+def poly (n : ℕ) : ℕ → List ℕ
+  | 0 => [1]
+  | d + 1 => step n (poly n d)
+
+def coeff (n d e : ℕ) : ℕ := (poly n d).getD e 0
+
+/- ### The list computation agrees with a recursive count -/
+
+/-- Number of digit words of length `d` with reduced energy `e`, by recursion. -/
+def cnt : ℕ → ℕ → ℕ
+  | 0, e => if e = 0 then 1 else 0
+  | d + 1, e => (vals.map (fun x => if x ≤ e then cnt d (e - x) else 0)).sum
+
+theorem getD_addL : ∀ (p q : List ℕ) (i : ℕ),
+    (addL p q).getD i 0 = p.getD i 0 + q.getD i 0
+  | [], q, i => by simp [addL]
+  | a :: p, [], i => by simp [addL]
+  | a :: p, b :: q, i => by
+    cases i with
+    | zero => simp [addL]
+    | succ i =>
+      simp only [addL, List.getD_cons_succ]
+      exact getD_addL p q i
+
+theorem getD_shiftT (n x : ℕ) (p : List ℕ) (i : ℕ) (hi : i < n) :
+    (shiftT n x p).getD i 0 = if x ≤ i then p.getD (i - x) 0 else 0 := by
+  unfold shiftT
+  rw [List.getD_eq_getElem?_getD, List.getElem?_take, if_pos hi]
+  split_ifs with h
+  · rw [List.getElem?_append_right (by simpa using h)]
+    simp [List.getD_eq_getElem?_getD]
+  · rw [List.getElem?_append_left (by simp; omega)]
+    simp [show i < x by omega]
+
+theorem getD_foldl (n i : ℕ) (hi : i < n) (p : List ℕ) : ∀ (xs : List ℕ) (acc : List ℕ),
+    (xs.foldl (fun acc x => addL acc (shiftT n x p)) acc).getD i 0 =
+      acc.getD i 0 + (xs.map (fun x => if x ≤ i then p.getD (i - x) 0 else 0)).sum
+  | [], acc => by simp
+  | x :: xs, acc => by
+    rw [List.foldl_cons, getD_foldl n i hi p xs, getD_addL, getD_shiftT n x p i hi]
+    simp [List.map_cons, List.sum_cons]
+    ring
+
+theorem coeff_eq_cnt (n : ℕ) : ∀ d e, e < n → coeff n d e = cnt d e
+  | 0, e, _ => by
+    cases e <;> simp [coeff, poly, cnt]
+  | d + 1, e, he => by
+    unfold coeff
+    rw [poly, step, getD_foldl n e he, List.getD_nil, zero_add, cnt]
+    congr 1
+    apply List.map_congr_left
+    intro x _
+    split_ifs with h
+    · exact coeff_eq_cnt n d (e - x) (by omega)
+    · rfl
+
+/- ### The recursive count is the number of digit words on the sphere -/
+
+/-- Reduced energy of a digit word. -/
+def energy {d : ℕ} (w : Fin d → Fin 36) : ℕ := ∑ i, val (w i)
+
+theorem card_energy : ∀ d e,
+    (Finset.univ.filter (fun w : Fin d → Fin 36 => energy w = e)).card = cnt d e
+  | 0, e => by
+    by_cases he : e = 0
+    · subst he; simp [energy, cnt]
+    · simp [energy, cnt, he, Ne.symm he]
+  | d + 1, e => by
+    rw [cnt, vals, List.map_ofFn, List.sum_ofFn]
+    rw [Finset.card_filter]
+    rw [← (Fin.consEquiv (fun _ : Fin (d + 1) => Fin 36)).sum_comp]
+    rw [Fintype.sum_prod_type]
+    apply Finset.sum_congr rfl
+    intro a _
+    simp only [Function.comp, Fin.consEquiv_apply, energy, Fin.sum_univ_succ, Fin.cons_zero,
+      Fin.cons_succ]
+    split_ifs with h
+    · rw [← card_energy d (e - val a), Finset.card_filter]
+      apply Finset.sum_congr rfl
+      intro w _
+      simp only [energy]
+      congr 1
+      apply propext
+      omega
+    · apply Finset.sum_eq_zero
+      intro w _
+      rw [if_neg]
+      omega
+
+/-- The kernel-computed coefficient counts the sphere layer. -/
+theorem card_sphere_eq_coeff :
+    (Finset.univ.filter (fun w : Fin 13 → Fin 36 => energy w = 684)).card =
+      coeff 685 13 684 := by
+  rw [card_energy, coeff_eq_cnt 685 13 684 (by norm_num)]
+
+set_option maxRecDepth 1000000 in
+set_option maxHeartbeats 0 in
+/-- Kernel evaluation of the 13-digit coefficient (about 40 s). -/
+theorem coeff_value : coeff 685 13 684 = 387740249305636864 := by decide
+
+/-- **The seed size**: 387,740,249,305,636,864 digit words lie on the sphere layer. -/
+theorem card_sphere :
+    (Finset.univ.filter (fun w : Fin 13 → Fin 36 => energy w = 684)).card =
+      387740249305636864 := by
+  rw [card_sphere_eq_coeff, coeff_value]
+
+
+open Finset
+
+/-- Radix-71 encoding of a digit word. -/
+def enc {d : ℕ} (w : Fin d → Fin 36) : ℕ := ∑ i, (w i : ℕ) * 71 ^ (i : ℕ)
+
+theorem enc_cons {d : ℕ} (a : Fin 36) (w : Fin d → Fin 36) :
+    enc (Fin.cons a w : Fin (d + 1) → Fin 36) = a + 71 * enc w := by
+  simp only [enc, Fin.sum_univ_succ, Fin.cons_zero, Fin.cons_succ, Fin.val_zero, pow_zero,
+    mul_one, Fin.val_succ, pow_succ, Finset.mul_sum]
+  congr 1
+  apply Finset.sum_congr rfl
+  intro i _
+  ring
+
+/-- No carries: a midpoint relation between encodings holds digit by digit. -/
+theorem enc_mid : ∀ {d : ℕ} (x y z : Fin d → Fin 36),
+    enc x + enc z = enc y + enc y → ∀ i, (x i : ℕ) + z i = y i + y i
+  | 0, _, _, _, _, i => i.elim0
+  | d + 1, x, y, z, h, i => by
+    rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail y, ← Fin.cons_self_tail z] at h
+    rw [enc_cons, enc_cons, enc_cons] at h
+    have hx := (x 0).isLt
+    have hy := (y 0).isLt
+    have hz := (z 0).isLt
+    have h0 : (x 0 : ℕ) + z 0 = y 0 + y 0 := by omega
+    have ht : enc (Fin.tail x) + enc (Fin.tail z) = enc (Fin.tail y) + enc (Fin.tail y) := by
+      omega
+    refine Fin.cases h0 (fun j => ?_) i
+    exact enc_mid (Fin.tail x) (Fin.tail y) (Fin.tail z) ht j
+
+theorem enc_inj : ∀ {d : ℕ} (x y : Fin d → Fin 36), enc x = enc y → x = y
+  | 0, x, y, _ => funext fun i => i.elim0
+  | d + 1, x, y, h => by
+    rw [← Fin.cons_self_tail x, ← Fin.cons_self_tail y] at h ⊢
+    rw [enc_cons, enc_cons] at h
+    have hx := (x 0).isLt
+    have hy := (y 0).isLt
+    have h0 : x 0 = y 0 := Fin.ext (by omega)
+    have ht := enc_inj (Fin.tail x) (Fin.tail y) (by omega)
+    rw [h0, ht]
+
+theorem val_sq (v : Fin 36) : (8 * val v + 1 : ℤ) = (2 * (v : ℤ) - 35) ^ 2 := by
+  revert v; decide
+
+/-- Sphere rigidity: digitwise midpoints on one energy layer are trivial. -/
+theorem sphere_rigid {d : ℕ} (x y z : Fin d → Fin 36) (E : ℕ)
+    (hx : energy x = E) (hy : energy y = E) (hz : energy z = E)
+    (hm : ∀ i, (x i : ℕ) + z i = y i + y i) : x = z := by
+  have hsq (w : Fin d → Fin 36) (hw : energy w = E) :
+      ∑ i, (2 * ((w i : ℕ) : ℤ) - 35) ^ 2 = 8 * (E : ℤ) + (d : ℤ) := by
+    calc ∑ i, (2 * ((w i : ℕ) : ℤ) - 35) ^ 2 = ∑ i, (8 * (val (w i) : ℤ) + 1) := by
+          apply Finset.sum_congr rfl; intro i _; rw [val_sq]
+      _ = 8 * (E : ℤ) + (d : ℤ) := by
+          rw [Finset.sum_add_distrib, ← Finset.mul_sum, ← hw]
+          simp [energy]
+  have key : ∑ i, ((2 * ((x i : ℕ) : ℤ) - 35) - (2 * ((z i : ℕ) : ℤ) - 35)) ^ 2 = 0 := by
+    have e : ∀ i, ((2 * ((x i : ℕ) : ℤ) - 35) - (2 * ((z i : ℕ) : ℤ) - 35)) ^ 2 =
+        2 * (2 * ((x i : ℕ) : ℤ) - 35) ^ 2 + 2 * (2 * ((z i : ℕ) : ℤ) - 35) ^ 2 -
+          4 * (2 * ((y i : ℕ) : ℤ) - 35) ^ 2 := by
+      intro i
+      have := hm i
+      have h' : ((x i : ℕ) : ℤ) + ((z i : ℕ) : ℤ) = 2 * ((y i : ℕ) : ℤ) := by exact_mod_cast (by omega : (x i : ℕ) + z i = 2 * y i)
+      have hz' : ((z i : ℕ) : ℤ) = 2 * ((y i : ℕ) : ℤ) - ((x i : ℕ) : ℤ) := by linarith
+      rw [hz']; ring
+    rw [Finset.sum_congr rfl (fun i _ => e i), Finset.sum_sub_distrib, Finset.sum_add_distrib,
+      ← Finset.mul_sum, ← Finset.mul_sum, ← Finset.mul_sum, hsq x hx, hsq z hz, hsq y hy]
+    ring
+  have hall := (Finset.sum_eq_zero_iff_of_nonneg (fun i _ => sq_nonneg _)).mp key
+  funext i
+  have := hall i (Finset.mem_univ i)
+  have h2 : ((x i : ℕ) : ℤ) = ((z i : ℕ) : ℤ) := by nlinarith [sq_nonneg (((x i : ℕ) : ℤ) - ((z i : ℕ) : ℤ))]
+  exact Fin.ext (by exact_mod_cast h2)
+
+/-- The seed: encodings of the energy-`E` layer of `Fin d → Fin 36`. -/
+def seedOf (d E : ℕ) : Finset ℕ :=
+  (univ.filter (fun w : Fin d → Fin 36 => energy w = E)).image enc
+
+theorem mem_seedOf {d E v : ℕ} (hv : v ∈ seedOf d E) :
+    ∃ w : Fin d → Fin 36, energy w = E ∧ enc w = v := by
+  unfold seedOf at hv
+  obtain ⟨w, hw, rfl⟩ := Finset.mem_image.mp hv
+  exact ⟨w, (Finset.mem_filter.mp hw).2, rfl⟩
+
+theorem seedOf_free (d E : ℕ) : ThreeAPFree (seedOf d E : Set ℕ) := by
+  apply threeAPFree_iff_eq_right.mpr
+  intro a ha b hb c hc h
+  obtain ⟨x, hx, rfl⟩ := mem_seedOf (Finset.mem_coe.mp ha)
+  obtain ⟨y, hy, rfl⟩ := mem_seedOf (Finset.mem_coe.mp hb)
+  obtain ⟨z, hz, rfl⟩ := mem_seedOf (Finset.mem_coe.mp hc)
+  have hm := enc_mid x y z h
+  have hxz := sphere_rigid x y z E hx hy hz hm
+  subst hxz
+  have : enc x = enc y := by omega
+  rw [this]
+
+theorem seedOf_card (d E : ℕ) :
+    (seedOf d E).card = (univ.filter (fun w : Fin d → Fin 36 => energy w = E)).card := by
+  unfold seedOf
+  exact card_image_of_injective _ (fun x y h => enc_inj x y h)
+
+set_option maxRecDepth 100000 in
+theorem enc_le (w : Fin 13 → Fin 36) : enc w ≤ (71 ^ 13 - 1) / 2 := by
+  have : enc w ≤ ∑ i : Fin 13, 35 * 71 ^ (i : ℕ) := by
+    apply Finset.sum_le_sum
+    intro i _
+    exact Nat.mul_le_mul_right _ (by have := (w i).isLt; omega)
+  calc enc w ≤ _ := this
+    _ = (71 ^ 13 - 1) / 2 := by simp [Fin.sum_univ_succ]
+
+/-- Generic seed bound: a sphere layer whose encodings stay below `N`. -/
+theorem layer_le_roth (d E N : ℕ) (hN : ∀ w : Fin d → Fin 36, enc w < N) :
+    (univ.filter (fun w : Fin d → Fin 36 => energy w = E)).card ≤ rothNumberNat N := by
+  rw [← seedOf_card]
+  apply ThreeAPFree.le_rothNumberNat _ (seedOf_free d E) _ rfl
+  intro v hv
+  obtain ⟨w, _, hw⟩ := mem_seedOf hv
+  rw [← hw]
+  exact hN w
+
+theorem enc_lt (w : Fin 13 → Fin 36) : enc w < (71 ^ 13 + 1) / 2 := by
+  have h1 := enc_le w
+  have h71 : (71 : ℕ) ^ 13 % 2 = 1 := by norm_num
+  generalize (71 : ℕ) ^ 13 = P at h1 h71 ⊢
+  omega
+
+/-- **The sphere seed**: `R((71^13+1)/2) ≥ 2^58 + 1`. -/
+theorem sphere_seed : 2 ^ 58 + 1 ≤ rothNumberNat ((71 ^ 13 + 1) / 2) := by
+  have h := layer_le_roth 13 684 ((71 ^ 13 + 1) / 2) enc_lt
+  rw [card_sphere] at h
+  calc 2 ^ 58 + 1 ≤ 387740249305636864 := by norm_num
+    _ ≤ _ := h
+
+end SeedCount
+
+/- ## Sharper below-φ growth from the radix-71 sphere seed -/
+
+namespace OMA.FibGrowth
+
+/-- The sphere seed fits under Fibonacci level `K = 58`: `2m - 1 = 71^13 ≤ F(117)`. -/
+theorem sphere_fits : 2 * ((71 ^ 13 + 1) / 2) - 1 ≤ Nat.fib (2 * 58 + 1) := by
+  rw [show 2 * 58 + 1 = 117 by norm_num,
+    show 2 * ((71 ^ 13 + 1) / 2) - 1 = 71 ^ 13 by norm_num]
+  norm_num
+
+/-- Growth on multiples at the dilation `F(118)/F(117) < φ`. -/
+theorem growth_117 : ∃ N u : ℕ, 1 ≤ N ∧ 1 ≤ u ∧ ∀ n,
+    (N + 1) * rothNumberNat (Nat.fib 117 * u * n) ≤ N * rothNumberNat (Nat.fib 118 * u * n) := by
+  have h := growth_of_seed 58 ((71 ^ 13 + 1) / 2) (by norm_num) SeedCount.sphere_seed sphere_fits
+  rw [show 2 * 58 + 1 = 117 by norm_num, show 2 * 58 + 2 = 118 by norm_num] at h
+  exact h
+
+/-- For every real `l > F(118)/F(117)` (a number below `φ` by about `3·10⁻⁴⁹`) there is
+`ε > 0` with `(1+ε) R(n) ≤ R(⌊l n⌋)` for all large `n`. -/
+theorem roth_growth_below_golden_117 (l : ℝ) (hl : (Nat.fib 118 : ℝ) < l * Nat.fib 117) :
+    ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ n : ℕ in Filter.atTop,
+      (1 + ε) * (rothNumberNat n : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by
+  obtain ⟨N, u, hN, hu, hg⟩ := growth_117
+  have hf : 0 < Nat.fib 117 := Nat.fib_pos.mpr (by norm_num)
+  have hQ : 1 ≤ Nat.fib 117 * u := Nat.mul_pos hf hu
+  apply eventually_of_multiples (Nat.fib 118 * u) (Nat.fib 117 * u) N hQ hN hg l
+  have hu' : (0 : ℝ) < u := by exact_mod_cast hu
+  have := mul_lt_mul_of_pos_right hl hu'
+  rw [Nat.cast_mul, Nat.cast_mul]
+  linarith [this, show l * (Nat.fib 117 : ℝ) * u = l * ((Nat.fib 117 : ℝ) * u) by ring]
+
+theorem fib_ratio_117_lt_golden : (Nat.fib 118 : ℝ) < Real.goldenRatio * Nat.fib 117 := by
+  have h := Real.fib_succ_sub_goldenRatio_mul_fib 117
+  have hneg : Real.goldenConj ^ 117 < 0 := Odd.pow_neg ⟨58, rfl⟩ Real.goldenConj_neg
+  generalize Real.goldenConj ^ 117 = c at h hneg
+  generalize hA : ((Nat.fib (117 + 1) : ℕ) : ℝ) = A at h ⊢
+  linarith
+
+/-- A dilation below the golden ratio, now within `F(118)/F(117)`, with uniform growth. -/
+theorem exists_growth_below_golden_117 : ∃ l : ℝ, l < Real.goldenRatio ∧ ∃ ε : ℝ, 0 < ε ∧
+    ∀ᶠ n : ℕ in Filter.atTop, (1 + ε) * (rothNumberNat n : ℝ) ≤ rothNumberNat ⌊l * n⌋₊ := by
+  have hpos : (0 : ℝ) < Nat.fib 117 := by exact_mod_cast Nat.fib_pos.mpr (by norm_num)
+  have hm := mid_aux _ _ _ hpos fib_ratio_117_lt_golden
+  exact ⟨_, hm.2, roth_growth_below_golden_117 _ hm.1⟩
+
+end OMA.FibGrowth
+
+/-- Upstream `r 3`: growth at every real dilation above `F(118)/F(117)`, which is below `φ`. -/
+theorem OMA.Erdos142Lib.r_three_growth_below_golden_117 (l : ℝ)
+    (hl : (Nat.fib 118 : ℝ) < l * Nat.fib 117) :
+    ∃ ε : ℝ, 0 < ε ∧ ∀ᶠ n : ℕ in Filter.atTop,
+      (1 + ε) * (Erdos142.r 3 n : ℝ) ≤ Erdos142.r 3 ⌊l * n⌋₊ := by
+  simpa only [OMA.Erdos142Lib.r_three_eq_rothNumberNat] using
+    OMA.FibGrowth.roth_growth_below_golden_117 l hl
