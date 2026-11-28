@@ -557,4 +557,163 @@ theorem rainbow_triples :
     rw [hline L hLA]
     exact ⟨a1, a2, a3, (hL L hLA).1, a4⟩
 
+/-- Among colourings injective on `s`, exactly a quarter send a fixed `x ∈ s` to colour `0`. -/
+theorem card_injOn_fix {α : Type*} [Fintype α] [DecidableEq α] (s : Finset α) (x : α) :
+    4 * (univ.filter (fun c : α → Fin 4 => Set.InjOn c (s : Set α) ∧ c x = 0)).card =
+      (univ.filter (fun c : α → Fin 4 => Set.InjOn c (s : Set α))).card := by
+  classical
+  set F : Fin 4 → Finset (α → Fin 4) := fun k =>
+    univ.filter (fun c : α → Fin 4 => Set.InjOn c (s : Set α) ∧ c x = k) with hF
+  have hk : ∀ k, (F k).card = (F 0).card := by
+    intro k
+    apply Finset.card_nbij' (fun c => (Equiv.swap 0 k) ∘ c) (fun c => (Equiv.swap 0 k) ∘ c)
+    · intro c hc
+      simp only [F, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hc ⊢
+      refine ⟨(Equiv.injective _).comp_injOn hc.1, ?_⟩
+      simp [hc.2]
+    · intro c hc
+      simp only [F, coe_filter, mem_univ, true_and, Set.mem_ofPred_eq] at hc ⊢
+      refine ⟨(Equiv.injective _).comp_injOn hc.1, ?_⟩
+      simp [hc.2]
+    · intro c _; funext a; simp
+    · intro c _; funext a; simp
+  have hsum : (univ.filter (fun c : α → Fin 4 => Set.InjOn c (s : Set α))).card =
+      ∑ k : Fin 4, (F k).card := by
+    rw [Finset.card_eq_sum_card_fiberwise (f := fun c : α → Fin 4 => c x) (t := univ)
+      (fun _ _ => mem_univ _)]
+    apply Finset.sum_congr rfl
+    intro k _
+    congr 1
+    ext c
+    simp [F, and_comm]
+  rw [hsum, Finset.sum_congr rfl (fun k _ => hk k), Finset.sum_const, Finset.card_univ,
+    Fintype.card_fin, smul_eq_mul]
+
+/-- Averaging with a marked point: some colouring makes at least `6/256` of the 4-sets
+rainbow with their marked point coloured `0`. -/
+theorem exists_good_colouring_fix {α ι : Type*} [Fintype α] [DecidableEq α] (I : Finset ι)
+    (P : ι → Finset α) (x : ι → α) (hP : ∀ i ∈ I, (P i).card = 4) (h4 : 4 ≤ Fintype.card α) :
+    ∃ c : α → Fin 4, 6 * I.card ≤
+      256 * (I.filter (fun i => Set.InjOn c (P i : Set α) ∧ c (x i) = 0)).card := by
+  classical
+  have hone : ∀ i ∈ I, (univ.filter (fun c : α → Fin 4 => Set.InjOn c (P i : Set α) ∧
+      c (x i) = 0)).card = 6 * 4 ^ (Fintype.card α - 4) := by
+    intro i hi
+    have h := card_injOn_fix (P i) (x i)
+    rw [card_injOn, hP i hi, Fintype.card_fin] at h
+    have : (4 : ℕ).descFactorial 4 = 24 := by decide
+    rw [this] at h
+    omega
+  have hsum : ∑ c : α → Fin 4, (I.filter (fun i => Set.InjOn c (P i : Set α) ∧ c (x i) = 0)).card =
+      I.card * (6 * 4 ^ (Fintype.card α - 4)) := by
+    simp_rw [card_filter]
+    rw [Finset.sum_comm, Finset.card_eq_sum_ones, Finset.sum_mul, one_mul]
+    apply Finset.sum_congr rfl
+    intro i hi
+    rw [← card_filter, hone i hi]
+  have hpow : 4 ^ Fintype.card α = 256 * 4 ^ (Fintype.card α - 4) := by
+    rw [show (256 : ℕ) = 4 ^ 4 by norm_num, ← pow_add]; congr 1; omega
+  have hle : ∑ _c : α → Fin 4, 6 * I.card ≤
+      ∑ c : α → Fin 4, 256 * (I.filter (fun i => Set.InjOn c (P i : Set α) ∧ c (x i) = 0)).card := by
+    have r1 : ∑ c : α → Fin 4, 256 * (I.filter (fun i => Set.InjOn c (P i : Set α) ∧
+        c (x i) = 0)).card = 256 * (I.card * (6 * 4 ^ (Fintype.card α - 4))) := by
+      rw [← Finset.mul_sum, hsum]
+    have r2 : ∑ _c : α → Fin 4, 6 * I.card = 4 ^ Fintype.card α * (6 * I.card) := by
+      rw [Finset.sum_const, Finset.card_univ, Fintype.card_fun, Fintype.card_fin, smul_eq_mul]
+    rw [r1, r2, hpow]
+    apply le_of_eq; ring
+  obtain ⟨c, -, hc⟩ := Finset.exists_le_of_sum_le Finset.univ_nonempty hle
+  exact ⟨c, hc⟩
+
+/-- Rainbow extraction with the first part inside `T` (hypothesis H1 of R1.H1.R2, PR #40105). -/
+theorem rainbow_marked :
+  ∀ δ : ℝ, 0 < δ → ∃ η : ℝ, 0 < η ∧ ∃ N : ℕ,
+    ∀ S T : Finset ℝ², N ≤ S.card → T ⊆ S → NonCollinearFor 5 (S : Set ℝ²) →
+    ∀ A : Finset (AffineSubspace ℝ ℝ²), δ * (S.card : ℝ) ^ 2 ≤ A.card →
+      (∀ L ∈ A, L ∈ linesWithPointsFor 4 (S : Set ℝ²) ∧ ∃ p ∈ T, p ∈ L) →
+      ∃ V0 V1 V2 V3 : Finset ℝ², V0 ⊆ T ∧ V1 ⊆ S ∧ V2 ⊆ S ∧ V3 ⊆ S ∧
+        Disjoint V0 V1 ∧ Disjoint V0 V2 ∧ Disjoint V0 V3 ∧
+        Disjoint V1 V2 ∧ Disjoint V1 V3 ∧ Disjoint V2 V3 ∧
+        ∃ B ⊆ A, η * (S.card : ℝ) ^ 2 ≤ B.card ∧
+          ∀ L ∈ B, (V0.filter (fun p => p ∈ L)).card = 1 ∧
+            (V1.filter (fun p => p ∈ L)).card = 1 ∧
+            (V2.filter (fun p => p ∈ L)).card = 1 ∧
+            (V3.filter (fun p => p ∈ L)).card = 1 := by
+  classical
+  intro δ hδ
+  refine ⟨3 * δ / 128, by positivity, 4, ?_⟩
+  intro S T hN hTS _hcap A hA hAL
+  have hSne : S.Nonempty := Finset.card_pos.mp (by omega)
+  obtain ⟨s0, hs0⟩ := hSne
+  have four : ∀ L ∈ A, (S.filter (fun p => p ∈ L)).card = 4 := fun L hL => four_points (hAL L hL).1
+  let P : AffineSubspace ℝ ℝ² → Finset S := fun L => Finset.univ.filter (fun x : S => (x : ℝ²) ∈ L)
+  have hPmap : ∀ L, (P L).map (Function.Embedding.subtype _) = S.filter (fun p => p ∈ L) := by
+    intro L; ext p; simp [P, and_comm]
+  have hPcard : ∀ L ∈ A, (P L).card = 4 := fun L hL => by
+    rw [← Finset.card_map (Function.Embedding.subtype _), hPmap, four L hL]
+  let xL : AffineSubspace ℝ ℝ² → S := fun L =>
+    if h : ∃ p ∈ T, p ∈ L then ⟨h.choose, hTS h.choose_spec.1⟩ else ⟨s0, hs0⟩
+  have hxL : ∀ L ∈ A, (xL L : ℝ²) ∈ T ∧ (xL L : ℝ²) ∈ L := by
+    intro L hL
+    have h := (hAL L hL).2
+    simp only [xL, dif_pos h]
+    exact h.choose_spec
+  obtain ⟨c, hc⟩ := exists_good_colouring_fix A P xL hPcard (by simp; omega)
+  let col : ℝ² → Fin 4 := fun p => if h : p ∈ S then c ⟨p, h⟩ else 0
+  set B := A.filter (fun L => Set.InjOn c (P L : Set S) ∧ c (xL L) = 0) with hB
+  let Vi : Fin 4 → Finset ℝ² := fun i => S.filter (fun p => col p = i)
+  have key : ∀ L ∈ B, ∀ i, ((Vi i).filter (fun p => p ∈ L)).card = 1 := by
+    intro L hL i
+    obtain ⟨hL1, hinj, -⟩ := Finset.mem_filter.mp hL
+    have hmap : (Vi i).filter (fun p => p ∈ L) =
+        ((P L).filter (fun x => c x = i)).map (Function.Embedding.subtype _) := by
+      ext p
+      simp only [Vi, col, P, Finset.mem_filter, Finset.mem_map, Finset.mem_univ, true_and,
+        Function.Embedding.coe_subtype]
+      constructor
+      · rintro ⟨⟨hpV, hcol⟩, hpL⟩
+        refine ⟨⟨p, hpV⟩, ⟨hpL, ?_⟩, rfl⟩
+        simpa [hpV] using hcol
+      · rintro ⟨x, ⟨hxL', hcx⟩, rfl⟩
+        exact ⟨⟨x.2, by simp [x.2, hcx]⟩, hxL'⟩
+    rw [hmap, Finset.card_map]
+    exact fiber_one _ (hPcard L hL1) c hinj i
+  let V0 := (Vi 0).filter (fun p => p ∈ T)
+  have hV0L : ∀ L ∈ B, V0.filter (fun p => p ∈ L) = (Vi 0).filter (fun p => p ∈ L) := by
+    intro L hL
+    obtain ⟨hLA, -, hc0⟩ := Finset.mem_filter.mp hL
+    have hone := key L hL 0
+    obtain ⟨a, ha⟩ := Finset.card_eq_one.mp hone
+    have hxmem : (xL L : ℝ²) ∈ (Vi 0).filter (fun p => p ∈ L) := by
+      refine Finset.mem_filter.mpr ⟨Finset.mem_filter.mpr ⟨(xL L).2, ?_⟩, (hxL L hLA).2⟩
+      simp [col, (xL L).2, hc0]
+    rw [ha] at hxmem
+    have hxa : (xL L : ℝ²) = a := Finset.mem_singleton.mp hxmem
+    ext p
+    simp only [V0, Finset.mem_filter]
+    constructor
+    · rintro ⟨⟨h1, -⟩, h2⟩; exact ⟨h1, h2⟩
+    · rintro ⟨h1, h2⟩
+      refine ⟨⟨h1, ?_⟩, h2⟩
+      have : p ∈ (Vi 0).filter (fun q => q ∈ L) := Finset.mem_filter.mpr ⟨h1, h2⟩
+      rw [ha] at this
+      rw [Finset.mem_singleton.mp this, ← hxa]
+      exact (hxL L hLA).1
+  have hVi : ∀ i, Vi i ⊆ S := fun i => Finset.filter_subset _ _
+  have hdisj : ∀ i j, i ≠ j → Disjoint (Vi i) (Vi j) := by
+    intro i j hij
+    exact Finset.disjoint_filter.mpr (fun p _ h1 h2 => hij (h1.symm.trans h2))
+  have hV0 : V0 ⊆ Vi 0 := Finset.filter_subset _ _
+  have hBc : 6 * (A.card : ℝ) ≤ 256 * B.card := by exact_mod_cast hc
+  refine ⟨V0, Vi 1, Vi 2, Vi 3, fun p hp => (Finset.mem_filter.mp hp).2, hVi 1, hVi 2, hVi 3,
+    Finset.disjoint_of_subset_left hV0 (hdisj 0 1 (by decide)),
+    Finset.disjoint_of_subset_left hV0 (hdisj 0 2 (by decide)),
+    Finset.disjoint_of_subset_left hV0 (hdisj 0 3 (by decide)),
+    hdisj 1 2 (by decide), hdisj 1 3 (by decide), hdisj 2 3 (by decide), B,
+    Finset.filter_subset _ _, ?_, ?_⟩
+  · nlinarith
+  · intro L hL
+    refine ⟨?_, key L hL 1, key L hL 2, key L hL 3⟩
+    rw [hV0L L hL]; exact key L hL 0
+
 end OMA.Erdos101Rainbow
