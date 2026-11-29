@@ -254,6 +254,7 @@ lemma prime_exists {σ : Type*} [Finite σ] (t : ℕ → σ → k) : ∃ (J : Se
     rw [map_mul, mul_eq_zero] at this
     exact this.imp (fun h => ⟨hj, h⟩) fun h => ⟨hj, h⟩
 
+
 abbrev Sg := Fin 4 × Fin 2
 /-- the polynomial `ρ` in the `m`-th point -/
 noncomputable def at' (m : Fin 4) (ρ : MvPolynomial (Fin 2) k) : MvPolynomial Sg k := rename (fun i => (m, i)) ρ
@@ -982,5 +983,238 @@ theorem rare_main (B : FieldRare) (d : ℕ) : ∃ M : ℕ, ∀ S : Finset ℝ²,
       fun i hi => (hh i hi).2⟩
   choose y' w' z p q z' c1 c2 c3 using hdata
   exact rare_seq B d F hF h2 hd (fun M => co (y M)) (fun M => co (w M)) (fun M h => hyw M (co_inj h)) y' w' z p q z' c1 c2 c3
+
+/-! ### Common function field for infinitely many partners -/
+
+omit [Infinite k] in
+/-- four-point relation by derivations: if `z` moves on a curve and `y'` is fixed, the third point `q`
+of the line `z y'` moves with the speed forced by the tangent slopes. -/
+lemma deriv_rel {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (a b u v t s : L) (c1 c2 : k)
+    (hcol : (v - algebraMap k L c2) * (a - algebraMap k L c1) = (u - algebraMap k L c1) * (b - algebraMap k L c2))
+    (hb : δ b = t * δ a) (hv : δ v = s * δ u) (ha : a ≠ algebraMap k L c1) :
+    δ u * (s - (b - algebraMap k L c2) / (a - algebraMap k L c1)) * (a - algebraMap k L c1) =
+      δ a * (t - (b - algebraMap k L c2) / (a - algebraMap k L c1)) * (u - algebraMap k L c1) := by
+  have h := congrArg δ hcol
+  simp only [Derivation.leibniz, map_sub, Derivation.map_algebraMap, sub_zero, smul_eq_mul, hb, hv] at h
+  have ha' : a - algebraMap k L c1 ≠ 0 := sub_ne_zero.2 ha
+  have hvv : v - algebraMap k L c2 = (u - algebraMap k L c1) * ((b - algebraMap k L c2) / (a - algebraMap k L c1)) := by
+    field_simp; exact hcol
+  set m := (b - algebraMap k L c2) / (a - algebraMap k L c1)
+  have hbm : b - algebraMap k L c2 = m * (a - algebraMap k L c1) := by simp only [m]; field_simp
+  rw [hvv, hbm] at h
+  linear_combination h
+
+omit [Infinite k] in
+/-- envelope: a moving line with nonconstant slope touches at one point only -/
+lemma envelope {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (a b u v m : L)
+    (h1 : v - b = m * (u - a)) (hb : δ b = m * δ a) (hv : δ v = m * δ u) (hm : δ m ≠ 0) : u = a := by
+  have h := congrArg δ h1
+  simp only [Derivation.leibniz, map_sub, smul_eq_mul, hb, hv] at h
+  have : (u - a) * δ m = 0 := by linear_combination -h
+  exact sub_eq_zero.1 ((mul_eq_zero.1 this).resolve_right hm)
+
+omit [Infinite k] in
+/-- if the tangent at `z` passes through `r`, and `r` moves on the curve with slope `s`, the
+tangent line moves unless `r` follows the envelope -/
+lemma through {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (a b u v m s : L)
+    (h1 : v - b = m * (u - a)) (hb : δ b = m * δ a) (hv : δ v = s * δ u) : δ u * (s - m) = δ m * (u - a) := by
+  have h := congrArg δ h1
+  simp only [Derivation.leibniz, map_sub, smul_eq_mul, hb, hv] at h
+  linear_combination h
+
+omit [Infinite k] in
+/-- generic point of a prime -/
+lemma gen_point (P : Ideal (MvPolynomial Sg k)) [hP : P.IsPrime] :
+    ∃ x : Fin 4 → Fin 2 → FractionRing (MvPolynomial Sg k ⧸ P),
+      ∀ f : MvPolynomial Sg k, aeval (fun s : Sg => x s.1 s.2) f = 0 ↔ f ∈ P := by
+  let L := FractionRing (MvPolynomial Sg k ⧸ P)
+  let π : MvPolynomial Sg k →ₐ[k] L := (IsScalarTower.toAlgHom k (MvPolynomial Sg k ⧸ P) L).comp (Ideal.Quotient.mkₐ k P)
+  refine ⟨fun m i => π (X (m, i)), fun f => ?_⟩
+  have e : (aeval (fun s : Sg => π (X (s.1, s.2)))) = π := MvPolynomial.algHom_ext fun s => by simp
+  rw [e]
+  change algebraMap (MvPolynomial Sg k ⧸ P) L (Ideal.Quotient.mk P f) = 0 ↔ _
+  rw [map_eq_zero_iff _ (IsFractionRing.injective _ L), Ideal.Quotient.eq_zero_iff_mem]
+
+/-- forget `q`: replace it by `p` -/
+noncomputable def fg : MvPolynomial Sg k →ₐ[k] MvPolynomial Sg k :=
+  aeval fun s => X ((![0, 1, 1, 3] : Fin 4 → Fin 4) s.1, s.2)
+
+omit [Infinite k] in
+lemma ev_fg (z p q z' : Fin 2 → k) (f : MvPolynomial Sg k) : eval (tup z p q z') (fg f) = eval (tup z p p z') f := by
+  have : (eval (tup z p q z')).comp (fg : MvPolynomial Sg k →ₐ[k] MvPolynomial Sg k).toRingHom = eval (tup z p p z') := by
+    refine MvPolynomial.ringHom_ext (fun r => ?_) (fun s => ?_)
+    · simp [fg]
+    · obtain ⟨m, i⟩ := s
+      fin_cases m <;> simp [fg, tup]
+  exact congrArg (fun φ : MvPolynomial Sg k →+* k => φ f) this
+
+/-- one prime for infinitely many partners -/
+theorem common_prime (F : MvPolynomial (Fin 2) k) (hF : Irreducible F) (h2 : 2 ≤ F.totalDegree) (y w : Fin 2 → k)
+    (y' w' : ℕ → Fin 2 → k) (z p q z' : ℕ → ℕ → Fin 2 → k)
+    (h : ∀ i j, Cl F y (y' i) w (w' i) (z i j) (p i j) (q i j) (z' i j))
+    (inj : ∀ i, Function.Injective fun j => (p i j, q i j)) :
+    ∃ (I : Set ℕ) (P0 : Ideal (MvPolynomial Sg k)), I.Infinite ∧ P0.IsPrime ∧ ∀ i ∈ I,
+      ∃ (J : Set ℕ) (Pf : Ideal (MvPolynomial Sg k)), J.Infinite ∧ Pf.IsPrime ∧
+        (∀ f, f ∈ Pf ↔ ∀ j ∈ J, eval (tup (z i j) (p i j) (q i j) (z' i j)) f = 0) ∧
+        (∀ f, (J ∩ {j | eval (tup (z i j) (p i j) (q i j) (z' i j)) f = 0}).Infinite → f ∈ Pf) ∧
+        Pf.comap (fg : MvPolynomial Sg k →ₐ[k] MvPolynomial Sg k).toRingHom = P0 := by
+  choose J Pf hJ hPp hP hbig using fun i => prime_exists fun j => tup (z i j) (p i j) (q i j) (z' i j)
+  let P : ℕ → Ideal (MvPolynomial Sg k) := fun i => (Pf i).comap (fg : MvPolynomial Sg k →ₐ[k] MvPolynomial Sg k).toRingHom
+  have hPprime : ∀ i, (P i).IsPrime := fun i => by
+    have := hPp i
+    exact Ideal.comap_isPrime _ _
+  have hPm : ∀ i f, f ∈ P i ↔ ∀ j ∈ J i, eval (tup (z i j) (p i j) (p i j) (z' i j)) f = 0 := by
+    intro i f
+    change fg f ∈ Pf i ↔ _
+    rw [hP]
+    exact forall₂_congr fun j _ => by rw [ev_fg]
+  have fib := fun i => inf_fib F hF h2 y (y' i) w (w' i) (z i) (p i) (q i) (z' i) (J i) (hJ i) (fun j _ => h i j) (inj i)
+  have inf_of : ∀ i (g : ℕ → Fin 2 → k), (∀ c, (J i ∩ {j | g j = c}).Finite) → (g '' (J i)).Infinite := by
+    intro i g hg hfin
+    refine hJ i ((hfin.biUnion (t := fun c => J i ∩ {j | g j = c}) fun c _ => hg c).subset fun j hj => ?_)
+    exact Set.mem_biUnion (x := g j) ⟨j, hj, rfl⟩ ⟨hj, rfl⟩
+  let T : ℕ → ℕ → Sg → k := fun i j => tup (z i j) (p i j) (p i j) (z' i j)
+  have T0 : ∀ i j, (fun a => T i j (0, a)) = z i j := fun _ _ => rfl
+  have T1 : ∀ i j, (fun a => T i j (1, a)) = p i j := fun _ _ => rfl
+  have hFm : ∀ i m, at' m F ∈ P i := by
+    intro i m
+    rw [hPm]
+    intro j _
+    rw [ev_at]
+    fin_cases m
+    · exact (h i j).Fz
+    · exact (h i j).Fp
+    · exact (h i j).Fp
+    · exact (h i j).Fz'
+  have hz : ∀ i ρ, at' 0 ρ ∈ P i → F ∣ ρ := by
+    intro i ρ hρ
+    by_contra hnd
+    refine inf_of i (z i) (fib i).1 ((weak_bezout F ρ hF h2 hnd).subset ?_)
+    rintro _ ⟨j, hj, rfl⟩
+    refine ⟨(h i j).Fz, ?_⟩
+    have := (hPm i _).1 hρ j hj
+    rwa [ev_at] at this
+  have e1 : ∀ i, dtP y 0 1 ∈ P i := fun i => (hPm i _).2 fun j _ => by rw [ev_dt]; exact (h i j).d1
+  have e2 : ∀ i, dtP y 0 2 ∈ P i := fun i => (hPm i _).2 fun j _ => by rw [ev_dt]; exact (h i j).d1
+  have e3 : ∀ i, dtP w 1 3 ∈ P i := fun i => (hPm i _).2 fun j _ => by rw [ev_dt]; exact (h i j).d3
+  have nl : ∀ i (a : Fin 2 → k) (m : Fin 4) (g : ℕ → Fin 2 → k), (∀ j, (fun s => T i j (m, s)) = g j) → (∀ j, g j ≠ a) →
+      ∃ c, lnF F a m c ∉ P i := by
+    intro i a m g hg hne
+    by_contra hc
+    push Not at hc
+    obtain ⟨j, hj⟩ := (hJ i).nonempty
+    refine no_line F hF h2 a (g j) (hne j).symm fun c => ?_
+    have := (hPm i _).1 (hc c) j hj
+    rwa [ev_ln, hg] at this
+  have nd : ∀ i (a : Fin 2 → k) (m : Fin 4) (g : ℕ → Fin 2 → k), (∀ j, (fun s => T i j (m, s)) = g j) → (∀ j, g j ≠ a) →
+      ∃ s, (X (m, s) - C (a s) : MvPolynomial Sg k) ∉ P i := by
+    intro i a m g hg hne
+    by_contra hc
+    push Not at hc
+    obtain ⟨j, hj⟩ := (hJ i).nonempty
+    refine hne j ?_
+    ext s
+    have := (hPm i _).1 (hc s) j hj
+    simp only [map_sub, eval_X, eval_C] at this
+    rw [← hg j]
+    exact sub_eq_zero.1 this
+  let Id : Ideal (MvPolynomial Sg k) := ⨅ i, P i
+  have hmin : ∀ i, P i ∈ Id.minimalPrimes := by
+    intro i
+    have := hPprime i
+    obtain ⟨Q, hQ, hQP⟩ := Ideal.exists_minimalPrimes_le (I := Id) (J := P i) (iInf_le _ i)
+    have hIQ : Id ≤ Q := hQ.1.2
+    have mem : ∀ f, (∀ i, f ∈ P i) → f ∈ Q := fun f hf => hIQ (by simp only [Id, Submodule.mem_iInf]; exact hf)
+    obtain ⟨c1, hc1⟩ := nl i y 0 (z i) (T0 i) (fun j => (h i j).zy)
+    obtain ⟨c3, hc3⟩ := nl i w 1 (p i) (T1 i) (fun j => (h i j).pw)
+    obtain ⟨s1, hs1⟩ := nd i y 0 (z i) (T0 i) (fun j => (h i j).zy)
+    obtain ⟨s3, hs3⟩ := nd i w 1 (p i) (T1 i) (fun j => (h i j).pw)
+    have hle := incomp F y y w Q (P i) hQ.1.1 hQP (fun m => mem _ fun i => hFm i m) (mem _ e1) (mem _ e2) (mem _ e3)
+      ⟨c1, fun hh => hc1 (hQP hh)⟩ ⟨c1, fun hh => hc1 (hQP hh)⟩ ⟨c3, fun hh => hc3 (hQP hh)⟩
+      ⟨s1, fun hh => hs1 (hQP hh)⟩ ⟨s1, fun hh => hs1 (hQP hh)⟩ ⟨s3, fun hh => hs3 (hQP hh)⟩ (hz i)
+    rw [le_antisymm hle hQP]
+    exact hQ
+  have hfin : Id.minimalPrimes.Finite := Ideal.finite_minimalPrimes_of_isNoetherianRing _ Id
+  obtain ⟨P0, hP0, hinf⟩ : ∃ P0 ∈ Id.minimalPrimes, {i | P i = P0}.Infinite := by
+    by_contra hc
+    push Not at hc
+    refine Set.infinite_univ ((hfin.biUnion (t := fun Q => {i | P i = Q}) fun Q hQ => hc Q hQ).subset ?_)
+    intro i _
+    exact Set.mem_biUnion (hmin i) rfl
+  exact ⟨{i | P i = P0}, P0, hinf, hP0.1.1, fun i hi => ⟨J i, Pf i, hJ i, hPp i, hP i, hbig i, hi⟩⟩
+
+/-- constants as points over an extension -/
+def cst (L : Type*) [Field L] [Algebra k L] (a : Fin 2 → k) : Fin 2 → L := fun i => algebraMap k L (a i)
+
+omit [Infinite k] in
+/-- the intersection of two lines defined over `E` is defined over `E` -/
+lemma cramer {E L : Type*} [Field E] [Field L] [Algebra k E] [Algebra k L] (ι : E →ₐ[k] L) (F : MvPolynomial (Fin 2) k)
+    (y' w' : Fin 2 → k) (ζ z' : Fin 2 → E) (q : Fin 2 → L) (hFq : aeval q F = 0)
+    (l1 : det (cst L y') (fun i => ι (ζ i)) q = 0)
+    (l2 : det (fun i => ι (z' i)) q (cst L w') = 0)
+    (hD : (ζ 0 - algebraMap k E (y' 0)) * (algebraMap k E (w' 1) - z' 1) - (ζ 1 - algebraMap k E (y' 1)) * (algebraMap k E (w' 0) - z' 0) ≠ 0) :
+    ∃ Q : Fin 2 → E, (fun i => ι (Q i)) = q ∧ aeval Q F = 0 ∧ det (cst E y') ζ Q = 0 ∧ det z' Q (cst E w') = 0 := by
+  have hinj : Function.Injective ι := ι.toRingHom.injective
+  have hc : ∀ c : k, ι (algebraMap k E c) = algebraMap k L c := fun c => ι.commutes c
+  obtain ⟨Dt, hDt⟩ : ∃ Dt, Dt = (ζ 0 - algebraMap k E (y' 0)) * (algebraMap k E (w' 1) - z' 1) - (ζ 1 - algebraMap k E (y' 1)) * (algebraMap k E (w' 0) - z' 0) := ⟨_, rfl⟩
+  obtain ⟨Nt, hNt⟩ : ∃ Nt, Nt = -((algebraMap k E (y' 0) - z' 0) * (algebraMap k E (w' 1) - z' 1) - (algebraMap k E (y' 1) - z' 1) * (algebraMap k E (w' 0) - z' 0)) := ⟨_, rfl⟩
+  rw [← hDt] at hD
+  have hs : Nt / Dt * Dt = Nt := div_mul_cancel₀ _ hD
+  have hQ : (fun i => ι (pt (cst E y') ζ (Nt / Dt) i)) = q := by
+    have hne : cst L y' ≠ fun i => ι (ζ i) := by
+      intro h
+      apply hD
+      have h0 : algebraMap k L (y' 0) = ι (ζ 0) := congrFun h 0
+      have h1 : algebraMap k L (y' 1) = ι (ζ 1) := congrFun h 1
+      rw [← hc] at h0 h1
+      rw [hDt, ← hinj h0, ← hinj h1]
+      simp
+    obtain ⟨τ, rfl⟩ := det_pt _ _ _ hne l1
+    have hτD : τ * ι Dt = ι Nt := by
+      simp only [det, pt, cst] at l2
+      rw [hDt, hNt]
+      simp only [map_sub, map_mul, map_neg, hc]
+      linear_combination l2
+    have hDL : ι Dt ≠ 0 := fun h => hD (hinj (by rw [h, map_zero]))
+    have hτs : τ = ι (Nt / Dt) := by rw [map_div₀]; exact (eq_div_iff hDL).2 hτD
+    rw [hτs]
+    ext i
+    simp only [pt, cst, map_add, map_mul, map_sub, hc]
+  refine ⟨pt (cst E y') ζ (Nt / Dt), hQ, ?_, ?_, ?_⟩
+  · apply hinj
+    rw [map_zero]
+    have e : ι.comp (aeval (pt (cst E y') ζ (Nt / Dt))) = aeval (fun i => ι (pt (cst E y') ζ (Nt / Dt) i)) :=
+      MvPolynomial.algHom_ext fun i => by simp
+    have : ι (aeval (pt (cst E y') ζ (Nt / Dt)) F) = aeval (fun i => ι (pt (cst E y') ζ (Nt / Dt) i)) F := by rw [← e]; rfl
+    rw [this, hQ]; exact hFq
+  · simp only [det, pt]; ring
+  · rw [hDt, hNt] at hs
+    simp only [det, pt, cst]
+    rw [hDt, hNt]
+    linear_combination hs
+
+omit [Infinite k] in
+/-- embedding of the common field -/
+lemma embed (P0 Pf : Ideal (MvPolynomial Sg k)) [P0.IsPrime] [Pf.IsPrime]
+    (hcomap : Pf.comap (fg : MvPolynomial Sg k →ₐ[k] MvPolynomial Sg k).toRingHom = P0) :
+    ∃ ι : FractionRing (MvPolynomial Sg k ⧸ P0) →ₐ[k] FractionRing (MvPolynomial Sg k ⧸ Pf),
+      ∀ f, ι (algebraMap _ _ (Ideal.Quotient.mk P0 f)) = algebraMap _ _ (Ideal.Quotient.mk Pf (fg f)) := by
+  let θ : MvPolynomial Sg k →ₐ[k] (MvPolynomial Sg k ⧸ Pf) := (Ideal.Quotient.mkₐ k Pf).comp fg
+  have hθ : ∀ f, θ f = 0 ↔ f ∈ P0 := by
+    intro f
+    change Ideal.Quotient.mk Pf (fg f) = 0 ↔ _
+    rw [Ideal.Quotient.eq_zero_iff_mem, ← hcomap]; rfl
+  let ψ0 : (MvPolynomial Sg k ⧸ P0) →ₐ[k] (MvPolynomial Sg k ⧸ Pf) := Ideal.Quotient.liftₐ P0 θ fun a ha => (hθ a).2 ha
+  have hψ0 : Function.Injective ψ0 := by
+    rw [injective_iff_map_eq_zero]
+    intro a
+    obtain ⟨f, rfl⟩ := Ideal.Quotient.mk_surjective a
+    intro hf
+    rw [Ideal.Quotient.eq_zero_iff_mem]
+    exact (hθ f).1 hf
+  let ψ : (MvPolynomial Sg k ⧸ P0) →ₐ[k] FractionRing (MvPolynomial Sg k ⧸ Pf) := (IsScalarTower.toAlgHom k _ _).comp ψ0
+  have hψ : Function.Injective ψ := fun a b h => hψ0 (IsFractionRing.injective (MvPolynomial Sg k ⧸ Pf) (FractionRing (MvPolynomial Sg k ⧸ Pf)) h)
+  refine ⟨IsFractionRing.liftAlgHom (g := ψ) hψ, fun f => ?_⟩
+  rw [IsFractionRing.coe_liftAlgHom]
+  exact IsFractionRing.lift_algebraMap hψ _
 end Uq
-#print axioms Uq.rare_main
