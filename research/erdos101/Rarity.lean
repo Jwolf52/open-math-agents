@@ -1217,4 +1217,163 @@ lemma embed (P0 Pf : Ideal (MvPolynomial Sg k)) [P0.IsPrime] [Pf.IsPrime]
   refine ⟨IsFractionRing.liftAlgHom (g := ψ) hψ, fun f => ?_⟩
   rw [IsFractionRing.coe_liftAlgHom]
   exact IsFractionRing.lift_algebraMap hψ _
+
+/-! ### The residual identity -/
+omit [Infinite k] in
+/-- chain rule for a derivation over the constants -/
+lemma chain {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (x : Fin 2 → L) (F : MvPolynomial (Fin 2) k) :
+    δ (aeval x F) = aeval x (pderiv 0 F) * δ (x 0) + aeval x (pderiv 1 F) * δ (x 1) := by
+  induction F using MvPolynomial.induction_on with
+  | C a => simp
+  | add p q hp hq => simp only [map_add, hp, hq]; ring
+  | mul_X p i hp =>
+    simp only [map_mul, aeval_X, Derivation.leibniz, smul_eq_mul, hp, map_add, pderiv_X]
+    fin_cases i
+    · simp; ring
+    · simp; ring
+
+/-- restriction of `F` to the line `v = m u + c` -/
+noncomputable def lineP {L : Type*} [Field L] [Algebra k L] (F : MvPolynomial (Fin 2) k) (m c : L) : Polynomial L :=
+  aeval ![Polynomial.X, Polynomial.C m * Polynomial.X + Polynomial.C c] F
+
+omit [Infinite k] in
+lemma lineP_eval {L : Type*} [Field L] [Algebra k L] (F : MvPolynomial (Fin 2) k) (m c t : L) :
+    (lineP F m c).eval t = aeval ![t, m * t + c] F := by
+  unfold lineP
+  induction F using MvPolynomial.induction_on with
+  | C a => simp [Polynomial.algebraMap_apply]
+  | add p q hp hq => simp only [map_add, Polynomial.eval_add, hp, hq]
+  | mul_X p i hp =>
+    simp only [map_mul, aeval_X, Polynomial.eval_mul, hp]
+    congr 1
+    fin_cases i <;> simp
+
+omit [Infinite k] in
+lemma lineP_deriv {L : Type*} [Field L] [Algebra k L] (F : MvPolynomial (Fin 2) k) (m c t : L) :
+    (Polynomial.derivative (lineP F m c)).eval t = aeval ![t, m * t + c] (pderiv 0 F) + m * aeval ![t, m * t + c] (pderiv 1 F) := by
+  unfold lineP
+  induction F using MvPolynomial.induction_on with
+  | C a => simp [Polynomial.algebraMap_apply]
+  | add p q hp hq => simp only [map_add, Polynomial.eval_add, hp, hq]; ring
+  | mul_X p i hp =>
+    have ev := lineP_eval p m c t
+    unfold lineP at ev
+    simp only [map_mul, aeval_X, Polynomial.derivative_mul, Polynomial.eval_add, Polynomial.eval_mul, hp, ev, Derivation.leibniz,
+      smul_eq_mul, map_add, pderiv_X]
+    fin_cases i
+    · simp; ring
+    · simp; ring
+
+omit [Infinite k] in
+/-- **Residual identity.** A line `v = m u + c` through the constant point with abscissa `c1` meets the curve at `z`
+(abscissa `a`), `q` (abscissa `u`), and the zeros of `G`. If it moves with `z`, then
+`δu * G(u) * F_v(z) = - δa * G(a) * F_v(q)`. -/
+theorem residual {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (F : MvPolynomial (Fin 2) k) (m c a u : L) (c1 c2 : k)
+    (G : Polynomial L) (hy : algebraMap k L c2 = m * algebraMap k L c1 + c)
+    (hG : lineP F m c = (Polynomial.X - Polynomial.C a) * (Polynomial.X - Polynomial.C (algebraMap k L c1)) * (Polynomial.X - Polynomial.C u) * G)
+    (hac : a ≠ algebraMap k L c1) (huc : u ≠ algebraMap k L c1) (hau : a ≠ u)
+    (hFa : aeval ![a, m * a + c] (pderiv 1 F) ≠ 0) (hFu : aeval ![u, m * u + c] (pderiv 1 F) ≠ 0) :
+    δ u * G.eval u * aeval ![a, m * a + c] (pderiv 1 F) = - (δ a * G.eval a * aeval ![u, m * u + c] (pderiv 1 F)) := by
+  set A := algebraMap k L c1
+  have ea : aeval ![a, m * a + c] F = 0 := by rw [← lineP_eval, hG]; simp
+  have eu : aeval ![u, m * u + c] F = 0 := by rw [← lineP_eval, hG]; simp
+  have ca := chain δ ![a, m * a + c] F
+  have cu := chain δ ![u, m * u + c] F
+  rw [ea, map_zero] at ca
+  rw [eu, map_zero] at cu
+  have da : (Polynomial.derivative (lineP F m c)).eval a = (a - A) * (a - u) * G.eval a := by
+    rw [hG]; simp [Polynomial.derivative_mul]
+  have du : (Polynomial.derivative (lineP F m c)).eval u = (u - a) * (u - A) * G.eval u := by
+    rw [hG]; simp [Polynomial.derivative_mul]
+  rw [lineP_deriv] at da du
+  have hc := congrArg δ hy
+  simp only [map_add, Derivation.leibniz, smul_eq_mul, Derivation.map_algebraMap, mul_zero, zero_add, A] at hc
+  simp only [Matrix.cons_val_zero, Matrix.cons_val_one, map_add, Derivation.leibniz, smul_eq_mul] at ca cu
+  set Fa0 := aeval ![a, m * a + c] (pderiv 0 F)
+  set Fa1 := aeval ![a, m * a + c] (pderiv 1 F)
+  set Fu0 := aeval ![u, m * u + c] (pderiv 0 F)
+  set Fu1 := aeval ![u, m * u + c] (pderiv 1 F)
+  have dc : δ c = - (A * δ m) := by linear_combination -hc
+  -- the two motions
+  have Ma : δ a * ((a - A) * (a - u) * G.eval a) = - (Fa1 * ((a - A) * δ m)) := by
+    rw [← da]; rw [dc] at ca; linear_combination -ca
+  have Mu : δ u * ((u - a) * (u - A) * G.eval u) = - (Fu1 * ((u - A) * δ m)) := by
+    rw [← du]; rw [dc] at cu; linear_combination -cu
+  have h1 : a - A ≠ 0 := sub_ne_zero.2 hac
+  have h2 : u - A ≠ 0 := sub_ne_zero.2 huc
+  have h3 : a - u ≠ 0 := sub_ne_zero.2 hau
+  have Ma' : δ a * (a - u) * G.eval a = - (Fa1 * δ m) := mul_left_cancel₀ h1 (by linear_combination Ma)
+  have Mu' : δ u * (u - a) * G.eval u = - (Fu1 * δ m) := mul_left_cancel₀ h2 (by linear_combination Mu)
+  refine mul_left_cancel₀ h3 ?_
+  linear_combination (-Fa1) * Mu' + Fu1 * Ma'
+
+omit [Infinite k] in
+/-- two lines through the same moving point `q` -/
+theorem residual_two {L : Type*} [Field L] [Algebra k L] (δ : Derivation k L L) (F : MvPolynomial (Fin 2) k)
+    (m c a m' c' a' u : L) (c1 c2 d1 d2 : k) (G G' : Polynomial L)
+    (hy : algebraMap k L c2 = m * algebraMap k L c1 + c) (hw : algebraMap k L d2 = m' * algebraMap k L d1 + c')
+    (hG : lineP F m c = (Polynomial.X - Polynomial.C a) * (Polynomial.X - Polynomial.C (algebraMap k L c1)) * (Polynomial.X - Polynomial.C u) * G)
+    (hG' : lineP F m' c' = (Polynomial.X - Polynomial.C a') * (Polynomial.X - Polynomial.C (algebraMap k L d1)) * (Polynomial.X - Polynomial.C u) * G')
+    (hq : m * u + c = m' * u + c')
+    (n1 : a ≠ algebraMap k L c1) (n2 : u ≠ algebraMap k L c1) (n3 : a ≠ u)
+    (n1' : a' ≠ algebraMap k L d1) (n2' : u ≠ algebraMap k L d1) (n3' : a' ≠ u)
+    (hFa : aeval ![a, m * a + c] (pderiv 1 F) ≠ 0) (hFa' : aeval ![a', m' * a' + c'] (pderiv 1 F) ≠ 0)
+    (hFu : aeval ![u, m * u + c] (pderiv 1 F) ≠ 0) :
+    δ a * G.eval a * G'.eval u * aeval ![a', m' * a' + c'] (pderiv 1 F) =
+      δ a' * G'.eval a' * G.eval u * aeval ![a, m * a + c] (pderiv 1 F) := by
+  have r1 := residual δ F m c a u c1 c2 G hy hG n1 n2 n3 hFa hFu
+  have hFu' : aeval ![u, m' * u + c'] (pderiv 1 F) ≠ 0 := by rw [← hq]; exact hFu
+  have r2 := residual δ F m' c' a' u d1 d2 G' hw hG' n1' n2' n3' hFa' hFu'
+  rw [← hq] at r2
+  refine mul_left_cancel₀ hFu ?_
+  linear_combination (G'.eval u * aeval ![a', m' * a' + c'] (pderiv 1 F)) * r1 - (G.eval u * aeval ![a, m * a + c] (pderiv 1 F)) * r2
+
+omit [Infinite k] in
+/-- three points of one line -/
+lemma det_three {L : Type*} [Field L] (a b z w : Fin 2 → L) (hzw : z ≠ w) (h1 : det a z w = 0) (h2 : det b z w = 0) : det a b z = 0 := by
+  refine coll z w a b hzw ?_ ?_
+  · simp only [det] at h1 ⊢; linear_combination h1
+  · simp only [det] at h2 ⊢; linear_combination h2
+
+/-- The line `z y'` meets `z'` for at most one constant `y'`, when `z` is generic and `z ≠ z'`. -/
+lemma lines_differ {L : Type*} [Field L] [Algebra k L] (F : MvPolynomial (Fin 2) k) (hF : Irreducible F) (h2 : 2 ≤ F.totalDegree)
+    (ζ z' : Fin 2 → L) (hgen : ∀ ρ : MvPolynomial (Fin 2) k, aeval ζ ρ = 0 → F ∣ ρ) (hne : ζ ≠ z')
+    (a b : Fin 2 → k) (hab : a ≠ b) (ha : det (cst L a) ζ z' = 0) (hb : det (cst L b) ζ z' = 0) : False := by
+  have h := det_three (cst L a) (cst L b) ζ z' hne ha hb
+  let ρ : MvPolynomial (Fin 2) k := C (b 0 - a 0) * (X 1 - C (a 1)) - C (b 1 - a 1) * (X 0 - C (a 0))
+  have hρ : aeval ζ ρ = 0 := by
+    simp only [det, cst] at h
+    simp only [ρ, map_sub, map_mul, aeval_C, aeval_X]
+    linear_combination h
+  have hρ0 : ρ ≠ 0 := by
+    intro h0
+    have e : ∀ v : Fin 2 → k, (b 0 - a 0) * (v 1 - a 1) - (b 1 - a 1) * (v 0 - a 0) = 0 := by
+      intro v
+      have := congrArg (eval v) h0
+      simpa [ρ] using this
+    have e1 := e ![a 0, a 1 + 1]
+    have e2 := e ![a 0 + 1, a 1]
+    simp at e1 e2
+    refine hab ?_
+    ext i; fin_cases i
+    · exact (sub_eq_zero.1 e1).symm
+    · exact (sub_eq_zero.1 e2)
+  obtain ⟨g, hg⟩ := hgen ρ hρ
+  have hg0 : g ≠ 0 := fun h' => hρ0 (by rw [hg, h', mul_zero])
+  have hd : ρ.totalDegree ≤ 1 := by
+    refine (totalDegree_sub _ _).trans (max_le ?_ ?_)
+    · refine (totalDegree_mul _ _).trans ?_
+      rw [totalDegree_C, zero_add]
+      exact (totalDegree_sub _ _).trans (max_le (by simp) (by simp))
+    · refine (totalDegree_mul _ _).trans ?_
+      rw [totalDegree_C, zero_add]
+      exact (totalDegree_sub _ _).trans (max_le (by simp) (by simp))
+  rw [hg, totalDegree_mul_of_isDomain hF.ne_zero hg0] at hd
+  omega
+
+/-- If `z` is generic, `p ≠ z` is on the line `y z`, and `z` is on the line `w p`, then `y = w`. -/
+lemma z_ne_z' {L : Type*} [Field L] [Algebra k L] (F : MvPolynomial (Fin 2) k) (hF : Irreducible F) (h2 : 2 ≤ F.totalDegree)
+    (ζ p : Fin 2 → L) (hgen : ∀ ρ : MvPolynomial (Fin 2) k, aeval ζ ρ = 0 → F ∣ ρ) (hne : ζ ≠ p)
+    (y w : Fin 2 → k) (hyw : y ≠ w) (h1 : det (cst L y) ζ p = 0) (h3 : det (cst L w) p ζ = 0) : False :=
+  lines_differ F hF h2 ζ p hgen hne y w hyw h1 (by rw [det_swap, h3, neg_zero])
 end Uq
