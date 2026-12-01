@@ -373,7 +373,7 @@ open PowerSeries Finset
 open scoped PowerSeries.WithPiTopology
 
 /-! `pentagonalSeries_mul_genFun` is copied from the merged reduction R1 by EmadY (PR 19989). -/
-private theorem pentagonalSeries_mul_genFun :
+theorem pentagonalSeries_mul_genFun :
     PowerSeries.pentagonalSeries ℤ * Nat.Partition.genFun (fun _ _ => (1 : ℤ)) = 1 := by
   let _ : TopologicalSpace ℤ := ⊥
   have _ : DiscreteTopology ℤ := ⟨rfl⟩

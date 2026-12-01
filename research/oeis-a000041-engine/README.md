@@ -1,5 +1,19 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: only divisibility is left
+`Join36.lean`: **`Divisibility -> R1.H2`**, axioms propext, Classical.choice, Quot.sound, no other
+hypothesis. Divisibility is OPEN, so H2 is not proved.
+
+| File (compile as) | Content |
+|---|---|
+| `Rama.lean` (`RamaMod`) | Ramanujan mod 5 and 7 for `a` |
+| `PT.lean` (`PTMod`) | partition numbers from one packed 2-adic inverse |
+| `Core.lean` (`CoreCert`) | certified p(n) up to index 8209; a finite antichain of 346 weights covers a full interval |
+| `E36.lean` (`E36Mod`) | core, supply, spacing proved; `H2_of_divisibility` |
+| `Join36.lean` | joins the merged ratio bound PR #45041 as `RatioMod` (rename `OMA.solution` to `OMA.ratioSolution`) |
+
+`make_core.py` makes the lists in `Core.lean`. `E35.lean`, `Join35.lean` and `Engine.lean` are older forms.
+
 ## Newest form: supply is a theorem
 | File | Content |
 |---|---|
