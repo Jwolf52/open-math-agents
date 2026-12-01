@@ -1,5 +1,11 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: Chain (weakest)
+`pure35/Join40.lean`: **`Chain -> R1.H2`** and `Far -> Unblocked -> Choice -> Chain`, standard axioms, no other
+hypothesis. All four are OPEN. `Chain` (in `E40.lean`): for each t there is a finite antichain of weights
+p(k)+2, coprime to 35 and at least p(8209)+2, where each is at most p(8209)+2 plus the sum of the earlier
+ones, and the total plus p(8209)+2 is more than t. Any index k is permitted. Compile E40 as `E40Mod`.
+
 ## Newest form: one condition, Far
 `pure35/Join39.lean`: **`Far -> R1.H2`**, standard axioms, no other hypothesis. `Far` (in `E39.lean`) is OPEN.
 Upper weights are 2 mod 35, so a quotient of two of them is 1 mod 35. Ratios below 36 give no division.
