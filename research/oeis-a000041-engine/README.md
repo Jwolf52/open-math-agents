@@ -1,5 +1,19 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: supply is a theorem
+| File | Content |
+|---|---|
+| `Rama.lean` | p(5m+4) = 0 mod 5 and p(7m+5) = 0 mod 7 for `a`; weights at 35m+19 are coprime to 35 |
+| `E35.lean` | `H2_of_divisibility`; blocks of indices 35m+19 from index 8209; supply and ratios are proved |
+| `Join35.lean` | `Core35 -> Divisibility -> R1.H2`, standard axioms, nothing else assumed |
+
+Compile `Rama.lean` as `RamaMod`, `E35.lean` as `E35Mod`, and the merged proofs of R1.H2.R1.H2 and
+R1.H2.R2.H1 as `RatioMod` and `FinMod` (rename `OMA.solution` as stated in `Join35.lean`).
+Open: `Core35` (finite) and `Divisibility` (research). Credit: ratio bound PR #45041, finite range
+PR #68699, pentagonal product identity EmadY (PR #19989).
+
+# First form (core for six primes)
+
 H2 is **not proved** here. These files reduce it to one open statement.
 
 | File | Content | Status |
