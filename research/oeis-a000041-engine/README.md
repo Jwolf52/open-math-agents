@@ -1,5 +1,11 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: LargeSum (weakest)
+`pure35/Join41.lean`: **`LargeSum -> R1.H2`** and `Chain -> Gadgets -> Sum1`, standard axioms. OPEN.
+`LargeSum` (in `E41.lean`): for each t from `total 2266` on, one antichain of weights p(k)+2 that no core
+weight divides, each at least g = p(8209)+2, with sum in [t - g, t]. Any method is permitted.
+Its form follows R4.H2 of Koutawars (PR #114946). Compile E41 as `E41Mod`.
+
 ## Newest form: Chain (weakest)
 `pure35/Join40.lean`: **`Chain -> R1.H2`** and `Far -> Unblocked -> Choice -> Chain`, standard axioms, no other
 hypothesis. All four are OPEN. `Chain` (in `E40.lean`): for each t there is a finite antichain of weights
