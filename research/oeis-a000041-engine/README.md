@@ -1,5 +1,13 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: one condition, Far
+`pure35/Join39.lean`: **`Far -> R1.H2`**, standard axioms, no other hypothesis. `Far` (in `E39.lean`) is OPEN.
+Upper weights are 2 mod 35, so a quotient of two of them is 1 mod 35. Ratios below 36 give no division.
+Blocks are `Near` if five uses of the ratio bound (factor 32) reach across them: density zero, proved.
+`Far`: from block 2266 on, lower blocks that are not near block at most half of a block. This Near is
+shorter than the one in E38, so Far covers more pairs than the far part of `Tail`. `H2_of_near` keeps
+near as a free choice. Compile E39 as `E39Mod` after CoreP3 and Fin2.
+
 ## Newest form: no core condition (folder pure35)
 `pure35/Join38.lean`: **`Tail -> R1.H2`** with standard axioms and no other hypothesis. Here `Tail` (in
 `E38.lean`) does not mention the core: each of the 412 core weights shares a factor with 35, so none
