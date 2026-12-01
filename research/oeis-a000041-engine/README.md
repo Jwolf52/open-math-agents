@@ -1,5 +1,14 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
+## Newest form: no core condition (folder pure35)
+`pure35/Join38.lean`: **`Tail -> R1.H2`** with standard axioms and no other hypothesis. Here `Tail` (in
+`E38.lean`) does not mention the core: each of the 412 core weights shares a factor with 35, so none
+divides an upper weight. Two conditions remain, far and near, for blocks from 2266 on. OPEN.
+Compile in order: Rama, PT, PT2, Core, Fin1, Fin2 (names below), CoreP1 to CoreP3 as `CoreP1Mod` to
+`CoreP3Mod`, W0 to W31 before CoreP3, E38 as `E38Mod`. FinMod is the merged R1.H2.R2.H1 (solution
+renamed `OMA.finSolution`). Each W file needs about 15 s and up to 18 GB of memory.
+`verify.py` checks the certificate with exact integers (python3, no packages).
+
 ## Newest form: the finite part of divisibility is proved too
 `Join37.lean`: **`Tail -> R1.H2`**, standard axioms, no other hypothesis. `Tail` (in `E37.lean`) is OPEN.
 It has only the conditions that involve a block from number 2266 on (partition indices from 87519).
