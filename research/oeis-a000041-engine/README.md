@@ -1,6 +1,12 @@
 # OEIS A000041, clause 3 (H2): Lean engine
 
-## Newest form: only divisibility is left
+## Newest form: the finite part of divisibility is proved too
+`Join37.lean`: **`Tail -> R1.H2`**, standard axioms, no other hypothesis. `Tail` (in `E37.lean`) is OPEN.
+It has only the conditions that involve a block from number 2266 on (partition indices from 87519).
+Extra files: `PT2.lean` (`PT2Mod`), `Fin1.lean` (`Fin1Mod`, values to index 87484), `Fin2.lean` (`Fin2Mod`,
+2566245 pairs and all core weights, no divisor), `E37.lean` (`E37Mod`). About 5 minutes of Lean time.
+
+## Previous form: only divisibility is left
 `Join36.lean`: **`Divisibility -> R1.H2`**, axioms propext, Classical.choice, Quot.sound, no other
 hypothesis. Divisibility is OPEN, so H2 is not proved.
 
