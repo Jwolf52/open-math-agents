@@ -86,3 +86,14 @@ For `Join.lean`, compile `proofs/oeis-a000041.R1.H2.R4.H1.lean` from the fork of
 ## Credit
 R4 and its core: Koutawars. First use of the local lemma here and the paper near-range estimate:
 conwaypc98-netizen (board notes of 2026-12-01). Counting method: Rosenfeld.
+
+## Update 2026-12-01: golden blocks, levels, HypX (pure35/E42-E49, Supply*, NumbersF, Levels, HypX)
+- E42-E45: few-divisor bound, golden-ratio blocks (Lg(k+2) = Lg(k+1) + Lg k), Seed in place of E-start.
+- E46/E49: allowed sets per block. ETinyLow: ETiny is empty below block 2^63.
+- CertW0, E47, E48: new first coin w0 = p(8208)+2 (7 | w0); upper coins need only "no core coin divides".
+- Supply/SupplyF: block k has at least (k-1)/1225 - 3 coins at indices 35m+19.
+- NumbersF: the Numbers condition is proved (g1 = 60).
+- Frozen, Levels: levels with Ramanujan 5 and 7; ETiny is needed only from block 2^(2^(M-4)).
+- HypX: `H2_of_hypX`. Open: Bridge, Seed (finite, below 2^60), CondO, HypX (existence), ETiny after a height-3 tower.
+- notes/: hypx.md (exact HypX), etiny_levels.md, dead ends and scripts.
+All files: standard axioms only. Build order: see the imports (E44 -> E45 -> ... -> HypX).
