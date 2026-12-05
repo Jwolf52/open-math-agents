@@ -163,4 +163,76 @@ theorem farFree_of_split {I : Finset ℕ} (Q : ℕ → ℕ)
   · exact hmid k hk k' hk' h2 hq
   · exact hbig k hk k' hk' (by omega)
 
+/-! ## Step 1b: B1 only at `X = 2^e`, lower part per target (C3 for multiples of 5) -/
+
+/-- C3 inside the multiples of 5: `5 j` is a sum of 5-divisible weights, no one dividing
+another. No common family is needed: one antichain for each target. -/
+def Rep5 (j : ℕ) : Prop :=
+  ∃ R : Finset ℕ, (∀ k ∈ R, 0 < k ∧ 5 ∣ w k) ∧ Antichain R ∧ ∑ k ∈ R, w k = 5 * j
+
+/-- One upper subset and one lower antichain with smaller weights give a representation. -/
+theorem rep_of_upper_lower {A : ℕ} {S R : Finset ℕ}
+    (hS : ∀ k ∈ S, 0 < k ∧ A ≤ w k ∧ w k % 5 = 2) (hSa : Antichain S)
+    (hR : ∀ k ∈ R, 0 < k ∧ w k < A ∧ 5 ∣ w k) (hRa : Antichain R) :
+    Rep (∑ k ∈ S, w k + ∑ k ∈ R, w k) := by
+  classical
+  have hdisj : Disjoint S R := by
+    rw [Finset.disjoint_left]
+    intro k hkS hkR
+    have h1 := (hS k hkS).2.2
+    have h2 := (hR k hkR).2.2
+    omega
+  have hpos : ∀ k ∈ S ∪ R, 0 < k := by
+    intro k hk
+    rcases Finset.mem_union.mp hk with h | h
+    · exact (hS k h).1
+    · exact (hR k h).1
+  have hanti : Antichain (S ∪ R) := by
+    intro k hk k' hk' hne
+    rcases Finset.mem_union.mp hk with h | h <;> rcases Finset.mem_union.mp hk' with h' | h'
+    · exact hSa k h k' h' hne
+    · exact (B2 ⟨(hR k' h').2.1, (hR k' h').2.2⟩ ⟨(hS k h).2.1, (hS k h).2.2⟩).2
+    · exact (B2 ⟨(hR k h).2.1, (hR k h).2.2⟩ ⟨(hS k' h').2.1, (hS k' h').2.2⟩).1
+    · exact hRa k h k' h' hne
+  rw [← Finset.sum_union hdisj]
+  exact rep_of_finset (S ∪ R) hpos hanti
+
+/-- Split of `R1.H2` that matches Takagi-Masao's B1 (powers of two only):
+finite part + B1 at `2^e` + a size condition + C3 for multiples of 5 from `5 L0` on. -/
+theorem H2_of_C3five (e0 L0 : ℕ) (Afun mfun : ℕ → ℕ)
+    (hfin : ∀ n, 200000000000 < n → n < 5 * L0 + 2 ^ e0 → Rep n)
+    (hB1 : ∀ e, e0 ≤ e → UpperBand (2 ^ e) (Afun e) (mfun e))
+    (hsize : ∀ e, e0 ≤ e → 5 * (L0 + mfun e) ≤ Afun e)
+    (hC5 : ∀ j, L0 ≤ j → Rep5 j) :
+    ∀ n : ℕ, 200000000000 < n →
+      ∃ (j : ℕ) (b : Fin j → ℕ),
+        (∀ i, ∃ k : ℕ, 0 < k ∧ b i = a k + 2) ∧
+        (∀ i i', i ≠ i' → ¬ b i ∣ b i') ∧
+        ∑ i, b i = n := by
+  intro n hn
+  by_cases hsmall : n < 5 * L0 + 2 ^ e0
+  · exact hfin n hn hsmall
+  · set T := n - 5 * L0 with hT
+    have hT0 : T ≠ 0 := by have := Nat.one_le_two_pow (n := e0); omega
+    set e := Nat.log 2 T with he
+    have hlo : 2 ^ e ≤ T := Nat.pow_log_le_self 2 hT0
+    have hhi : T < 2 ^ (e + 1) := Nat.lt_pow_succ_log_self (by norm_num) T
+    have he0 : e0 ≤ e := Nat.le_log_of_pow_le (by norm_num) (by omega)
+    obtain ⟨U, hU, hUa, happ⟩ := hB1 e he0
+    obtain ⟨S, hSU, hSle, ⟨d, hd⟩, hSlt⟩ := happ T hlo (by rw [pow_succ] at hhi; omega)
+    obtain ⟨R, hR, hRa, hRsum⟩ := hC5 (L0 + d) (by omega)
+    have hsz := hsize e he0
+    have hRlt : ∀ k ∈ R, w k < Afun e := by
+      intro k hk
+      have h1 : w k ≤ ∑ k ∈ R, w k :=
+        Finset.single_le_sum (f := w) (fun _ _ => Nat.zero_le _) hk
+      have h2 : d < mfun e := by omega
+      omega
+    have hrep := rep_of_upper_lower (A := Afun e) (S := S) (R := R)
+      (fun k hk => hU k (hSU hk)) (fun k hk k' hk' => hUa k (hSU hk) k' (hSU hk'))
+      (fun k hk => ⟨(hR k hk).1, hRlt k hk, (hR k hk).2⟩) hRa
+    have hsum : ∑ k ∈ S, w k + ∑ k ∈ R, w k = n := by omega
+    rw [hsum] at hrep
+    exact hrep
+
 end OMA.A41Bands
